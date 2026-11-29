@@ -8,6 +8,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.routes.js';
 import { userRouter } from './routes/user.routes.js';
 import { leadRouter } from './routes/lead.routes.js';
+import { analyticsRouter } from './routes/analytics.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -45,6 +46,7 @@ export function createApp(): Express {
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/users', userRouter);
   app.use('/api/v1/leads', leadRouter);
+  app.use('/api/v1/analytics', analyticsRouter);
 
   // Health Check Endpoint
   app.get('/health', (_req: Request, res: Response) => {
