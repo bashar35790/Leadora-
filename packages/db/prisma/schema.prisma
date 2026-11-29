@@ -1,0 +1,322 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+enum LeadStatus {
+  NEW
+  REVIEWED
+  CONTACTED
+  INTERESTED
+  NOT_INTERESTED
+  CONVERTED
+  REJECTED
+}
+
+enum WebsiteStatus {
+  HAS_WEBSITE
+  NO_WEBSITE_FOUND
+  UNKNOWN
+}
+
+enum VerificationStatus {
+  VERIFIED
+  UNVERIFIED
+  NOT_FOUND
+  INVALID
+}
+
+enum ContactType {
+  PHONE
+  EMAIL
+  WHATSAPP
+  CONTACT_PAGE
+}
+
+enum JobType {
+  DISCOVER_BUSINESSES
+  SEARCH_FACEBOOK_PAGES
+  CHECK_WEBSITES
+  EXTRACT_CONTACTS
+  QUALIFY_LEADS
+  EXPORT_TO_GOOGLE_SHEETS
+}
+
+enum JobStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum JobStage {
+  QUEUED
+  DISCOVERING
+  VERIFYING
+  EXTRACTING
+  QUALIFYING
+  EXPORTING
+  DONE
+}
+
+model User {
+  id           String          @id @default(uuid())
+  email        String          @unique
+  passwordHash String
+  name         String
+  role         Role            @default(MEMBER)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  searchJobs   SearchJob[]
+  exportLogs   ExportHistory[]
+  notes        LeadNote[]
+  activityLogs ActivityLog[]
+}
+
+model SearchJob {
+  id                    String          @id @default(uuid())
+  status                JobStatus       @default(PENDING)
+  stage                 JobStage        @default(QUEUED)
+  category              String
+  location              String
+  keywords              String[]
+  leadLimit             Int             @default(50)
+  requireFacebook       Boolean         @default(true)
+  requirePhone          Boolean         @default(false)
+  noWebsiteOnly         Boolean         @default(true)
+  includeUnknownWebsite Boolean         @default(false)
+  progress              Int             @default(0) // 0 - 100
+  totalFound            Int             @default(0)
+  qualifiedCount        Int             @default(0)
+  errorMessage          String?
+  startedAt             DateTime?
+  completedAt           DateTime?
+  createdById           String
+  createdBy             User            @relation(fields: [createdById], references: [id])
+  jobRuns               JobRun[]
+  leads                 SearchJobLead[]
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  @@index([status, createdAt])
+  @@index([stage])
+}
+
+model JobRun {
+  id           String    @id @default(uuid())
+  searchJobId  String
+  searchJob    SearchJob @relation(fields: [searchJobId], references: [id], onDelete: Cascade)
+  jobType      JobType
+  bullmqJobId  String    // Deterministic ID e.g. discover:${searchJobId}
+  status       JobStatus @default(PENDING)
+  attempts     Int       @default(0)
+  errorMessage String?
+  errorStack   String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([searchJobId, bullmqJobId])
+  @@index([bullmqJobId])
+}
+
+model SearchJobLead {
+  id           String    @id @default(uuid())
+  searchJobId  String
+  searchJob    SearchJob @relation(fields: [searchJobId], references: [id], onDelete: Cascade)
+  leadId       String
+  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  isNew        Boolean   @default(true) // true if this job first discovered the lead
+  discoveredAt DateTime  @default(now())
+
+  @@unique([searchJobId, leadId])
+  @@index([leadId])
+  @@index([searchJobId])
+}
+
+model Lead {
+  id                    String             @id @default(uuid())
+  businessName          String
+  normalizedName        String             // Unicode NFC, lowercased, punctuation-stripped (handles Bangla)
+  category              String
+  location              String
+  address               String?
+  city                  String?
+  status                LeadStatus         @default(NEW)
+  firstDiscoveredByJobId String?           // ID of the job that first discovered this lead
+  
+  // Facebook Discovery (Canonical format e.g. https://facebook.com/<slug-or-id>)
+  facebookUrl           String?            @unique
+  facebookPageId        String?
+  hasActiveFacebook     Boolean            @default(false)
+  
+  // Website Discovery & Status
+  websiteUrl            String?
+  normalizedDomain      String?            @unique // e.g. brandname.com (naked domain or subdomain)
+  websiteStatus         WebsiteStatus      @default(UNKNOWN)
+  websiteCheckedAt      DateTime?
+  
+  // Contact Normalization (E.164 BD format)
+  normalizedPhone       String?            @unique // e.g. +88017XXXXXXXX
+  
+  // Aggregated Score
+  totalScore            Int                @default(0) // 0 to 100
+  
+  // Relations
+  searchJobs            SearchJobLead[]
+  contacts              LeadContact[]
+  sources               LeadSource[]
+  scoreBreakdown        LeadScore?
+  aiQualification       AiQualification?
+  notes                 LeadNote[]
+  exportLogs            ExportLeadItem[]
+  
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  @@index([normalizedName, city])
+  @@index([totalScore(sort: Desc)])
+  @@index([status])
+  @@index([websiteStatus])
+  @@index([firstDiscoveredByJobId])
+}
+
+model LeadContact {
+  id                 String             @id @default(uuid())
+  leadId             String
+  lead               Lead               @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type               ContactType        // PHONE, EMAIL, WHATSAPP, CONTACT_PAGE
+  value              String             // e.g. +8801700000000 or email@domain.com
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  sourceUrl          String             // Mandatory public source URL
+  extractedAt        DateTime           @default(now())
+  
+  @@unique([leadId, type, value])
+  @@index([leadId])
+}
+
+model LeadSource {
+  id           String    @id @default(uuid())
+  leadId       String
+  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  provider     String    // GOOGLE_PLACES, BRAVE_SEARCH, META_API, DIRECT_PROBE
+  externalId   String?   // e.g. Google Place ID (permanently retained)
+  sourceUrl    String?
+  metadata     Json?     // Raw non-sensitive evidence metadata
+  collectedAt  DateTime  @default(now())
+  refreshAfter DateTime? // TTL tracking for Places cache compliance
+
+  @@index([leadId, provider])
+  @@index([externalId])
+}
+
+model LeadScore {
+  id                   String   @id @default(uuid())
+  leadId               String   @unique
+  lead                 Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  activeFacebookScore  Int      @default(0) // max 20
+  noWebsiteScore       Int      @default(0) // max 30 (10 for UNKNOWN)
+  phoneAvailableScore  Int      @default(0) // max 15
+  emailAvailableScore  Int      @default(0) // max 15
+  productActivityScore Int      @default(0) // max 10 (deterministic evidence verification)
+  onlineOrderingScore  Int      @default(0) // max 10 (deterministic evidence verification)
+  totalScore           Int      @default(0) // sum <= 100
+  calculatedAt         DateTime @default(now())
+}
+
+model AiQualification {
+  id                      String   @id @default(uuid())
+  leadId                  String   @unique
+  lead                    Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  businessSummary         String
+  identifiedProducts      String[]
+  hasProductShowcase      Boolean  @default(false)
+  productEvidenceSnippet  String?
+  productEvidenceUrl      String?
+  hasOnlineOrdering       Boolean  @default(false)
+  orderingEvidenceSnippet String?
+  orderingEvidenceUrl     String?
+  dokanMelaFitPitch       String
+  recommendedOutreach     String   // Suggested pitch angle in Bangla or English
+  outreachLanguage        String   @default("bn") // "bn" or "en"
+  evidenceHash            String?  // SHA-256 hash of public evidence to skip unchanged re-qualifications
+  rawModelResponse        Json?
+  qualifiedAt             DateTime @default(now())
+}
+
+model LeadNote {
+  id        String   @id @default(uuid())
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([leadId, createdAt])
+}
+
+model ActivityLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String   // e.g. LEAD_CREATED, LEAD_QUALIFIED, STATUS_UPDATED, EXPORTED
+  entityType String   // e.g. LEAD, SEARCH_JOB, EXPORT
+  entityId   String
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@index([userId])
+}
+
+model ExportHistory {
+  id            String           @id @default(uuid())
+  spreadsheetId String
+  sheetName     String
+  totalExported Int
+  createdById   String
+  createdBy     User             @relation(fields: [createdById], references: [id])
+  exportedLeads ExportLeadItem[]
+  createdAt     DateTime         @default(now())
+}
+
+model ExportLeadItem {
+  id            String        @id @default(uuid())
+  exportId      String
+  exportHistory ExportHistory @relation(fields: [exportId], references: [id], onDelete: Cascade)
+  leadId        String
+  lead          Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  exportedAt    DateTime      @default(now())
+
+  @@unique([exportId, leadId])
+}
+
+model SearchKeyword {
+  id          String   @id @default(uuid())
+  keyword     String   @unique
+  category    String
+  suggestedBy String   @default("SYSTEM")
+  usageCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model AppSetting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
