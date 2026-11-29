@@ -21,6 +21,15 @@ export class AppError extends Error {
   }
 }
 
+function isZodError(err: unknown): err is ZodError {
+  return (
+    err instanceof ZodError ||
+    (err instanceof Error &&
+      err.name === 'ZodError' &&
+      typeof (err as ZodError).flatten === 'function')
+  );
+}
+
 export function errorHandler(
   err: Error,
   _req: Request,
@@ -28,7 +37,7 @@ export function errorHandler(
   _next: NextFunction
 ): void {
   // 1. Zod Validation Errors
-  if (err instanceof ZodError) {
+  if (isZodError(err)) {
     res.status(400).json({
       success: false,
       error: {

@@ -6,6 +6,7 @@ import { env, effectivePort } from './config/env.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.routes.js';
+import { userRouter } from './routes/user.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -41,6 +42,7 @@ export function createApp(): Express {
 
   // API v1 Routes
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/users', userRouter);
 
   // Health Check Endpoint
   app.get('/health', (_req: Request, res: Response) => {
