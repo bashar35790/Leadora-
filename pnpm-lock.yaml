@@ -115,6 +115,34 @@ importers:
         specifier: ^3.4.2
         version: 3.10.1
 
+  packages/core:
+    dependencies:
+      '@dokanmela/db':
+        specifier: workspace:*
+        version: link:../db
+      '@dokanmela/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      '@dokanmela/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.7
+      eslint:
+        specifier: ^9.20.1
+        version: 9.39.5(jiti@2.7.0)
+      rimraf:
+        specifier: ^6.0.1
+        version: 6.1.4
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)
+
   packages/db:
     dependencies:
       '@dokanmela/shared':
