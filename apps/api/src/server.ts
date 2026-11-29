@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { env, effectivePort } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { authRouter } from './routes/auth.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -33,6 +34,9 @@ export function createApp(): Express {
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true, limit: '2mb' }));
   app.use(cookieParser());
+
+  // API v1 Routes
+  app.use('/api/v1/auth', authRouter);
 
   // Health Check Endpoint
   app.get('/health', (_req: Request, res: Response) => {
