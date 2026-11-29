@@ -24,6 +24,7 @@ DokanMela is an e-commerce SaaS platform enabling Bangladeshi retail businesses,
 - **Compliance Scope**: This application extracts and indexes publicly available business contact information exclusively for legitimate B2B sales development by DokanMela's direct sales representatives.
 - **Prohibited Uses**: It is strictly forbidden to use this system for automatic mass unsolicited spamming, private data scraping, or bypassing access barriers/login screens.
 - **Regulatory Context**: Respect applicable Bangladesh data protection norms, telecom guidelines regarding B2B outreach, and the Terms of Service of Google Maps Platform, Brave Search, and Meta.
+- **Compliance Documentation**: Dedicated compliance policies reside in `docs/compliance/`.
 
 ---
 
@@ -33,7 +34,7 @@ All frontend, backend, worker, shared packages, and database configurations resi
 
 ```
 .
-├── .env.example                   # Includes USE_MOCK_PROVIDERS=true, API_PORT=5000, etc.
+├── .env.example                   # Includes USE_MOCK_PROVIDERS=true, API_PORT=5000, JWT_SECRET, etc.
 ├── .gitignore
 ├── .nvmrc                         # Pinned to Node 22
 ├── docker-compose.yml             # Postgres 16, Redis 7
@@ -54,7 +55,7 @@ All frontend, backend, worker, shared packages, and database configurations resi
 │   │   └── src/
 │   │       ├── config/            # Env validation with Zod (API_PORT, GEMINI_MODEL, etc.)
 │   │       ├── controllers/       # HTTP request handlers (Leads, Auth, Discovery, Analytics, Settings)
-│   │       ├── middleware/        # Auth (JWT cookie), CSRF, rate limiting, error handling
+│   │       ├── middleware/        # Auth (JWT cookie HS256), CSRF, rate limiting, error handling
 │   │       ├── routes/            # Versioned v1 routes
 │   │       └── server.ts          # Express bootstrapping
 │   │
@@ -90,40 +91,46 @@ All frontend, backend, worker, shared packages, and database configurations resi
 │       │   │   └── api/                   # Route proxy handlers
 │       │   ├── components/        # UI components (shadcn/ui + custom)
 │       │   ├── hooks/             # TanStack Query & state hooks
+│       │   ├── middleware.ts      # Edge middleware verifying HS256 JWT via jose
 │       │   └── lib/               # API clients, utils, formatters
 │
-└── packages/
-    ├── db/                        # Database Client Package
-    │   ├── package.json
-    │   ├── tsconfig.json
-    │   ├── prisma/
-    │   │   ├── schema.prisma      # 15 Models including AppSetting
-    │   │   ├── migrations/
-    │   │   └── seed.ts            # First Admin seed & realistic BD mock leads
-    │   └── src/
-    │       └── index.ts           # Exports typed prisma client singleton
-    │
-    ├── core/                      # Shared Business Logic & Domain Services
-    │   ├── package.json
-    │   ├── tsconfig.json
-    │   └── src/
-    │       ├── services/          # DedupService, WebsiteChecker, SafeHttp, ContactExtractor, Scoring, AI, Ingestion
-    │       ├── providers/         # Google Places, Brave Search, Gemini, Sheets, and generalized ProviderFactory
-    │       ├── utils/             # SSRF guard, Facebook URL normalizer
-    │       └── index.ts
-    │
-    ├── shared/                    # Shared Types, Zod Schemas, Scoring Constants
-    │   ├── package.json
-    │   ├── tsconfig.json
-    │   └── src/
-    │       ├── constants/         # Lead scores, BD phone regex, PARKED_DOMAIN_KEYWORDS, cities
-    │       ├── schemas/           # Request/response validation schemas
-    │       ├── types/             # Domain model interfaces & enums
-    │       └── index.ts
-    │
-    └── config/                    # Shared ESLint, Prettier, TypeScript configs
-        ├── eslint-preset.js
-        └── package.json
+├── packages/
+│   ├── db/                        # Database Client Package
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   ├── prisma/
+│   │   │   ├── schema.prisma      # 15 Models including AppSetting
+│   │   │   ├── migrations/
+│   │   │   └── seed.ts            # First Admin seed (aborts if default pw in prod) & BD mock leads
+│   │   └── src/
+│   │       └── index.ts           # Exports typed prisma client singleton
+│   │
+│   ├── core/                      # Shared Business Logic & Domain Services
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   ├── vitest.config.ts       # Mocked Prisma client unit test runner
+│   │   └── src/
+│   │       ├── services/          # Dedup, WebsiteChecker, SafeHttp, ContactExtractor, Scoring, AI, Ingestion, Cache
+│   │       ├── providers/         # Google Places, Brave Search, Gemini, Sheets, and generalized ProviderFactory
+│   │       ├── utils/             # SSRF guard, Facebook URL normalizer
+│   │       └── index.ts
+│   │
+│   ├── shared/                    # Shared Types, Zod Schemas, Scoring Constants
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   ├── vitest.config.ts       # Unit tests for phone, string normalization, schemas
+│   │   └── src/
+│   │       ├── constants/         # Lead scores, BD phone regex, PARKED_DOMAIN_KEYWORDS, cities
+│   │       ├── schemas/           # Request/response validation schemas
+│   │       ├── types/             # Domain model interfaces & enums
+│   │       └── index.ts
+│   │
+│   └── config/                    # Shared ESLint, Prettier, TypeScript configs
+│       ├── eslint-preset.js
+│       └── package.json
+│
+└── docs/
+    └── compliance/                # Third-party API terms, data retention & storage policies
 ```
 
 ---
@@ -136,13 +143,14 @@ All frontend, backend, worker, shared packages, and database configurations resi
 | **Frontend UI** | Next.js 15 (App Router), Tailwind CSS, shadcn/ui, Lucide React | English SaaS interface, responsive tables, modern dashboard styling (dark navy sidebar + crisp white canvas). Noto Sans Bengali fallback font. |
 | **Frontend State & Charts**| TanStack Query v5, Recharts, React Hook Form, Zod | Resilient server cache invalidation, live polling for discovery jobs, visual score distributions. |
 | **Backend API** | Node.js 22 LTS, Express.js, TypeScript | Modular REST controllers, middleware pipelines, strict input validation via Zod, rate limiting on auth endpoints. |
-| **Authentication & CSRF** | Backend JWT stored in `httpOnly`, `SameSite=lax` cookie (`secure` only when `NODE_ENV=production`). Next.js proxies `/api/*` to API (same-origin). CSRF protection via Origin header validation and JSON-only Content-Type enforcement. Only ADMIN can create users. |
-| **Database & ORM** | PostgreSQL 16 + Prisma ORM in `packages/db` | Relational data integrity, UUID keys, nullable unique constraints, 15 models, many-to-many join tracking, migration versioning. |
-| **Domain Logic** | `packages/core` | Shared business services, deduplication cascade, SSRF guard, safe HTTP probe, AI qualification, scoring calculator, and generalized provider factory. |
-| **Async Queues** | Redis 7 + BullMQ | Non-blocking execution with deterministic job IDs (`discover:${jobId}`), retry with exponential backoff, isolated `browser` inspection queue. |
+| **Authentication & CSRF** | Backend JWT (HS256) stored in `httpOnly`, `SameSite=lax` cookie (`secure` only when `NODE_ENV=production`). Next.js proxies `/api/*` to API (same-origin). Edge middleware validates signature using `jose` with `HS256`. CSRF protection via Origin header validation and JSON-only Content-Type enforcement. Only ADMIN can create users. |
+| **Database & ORM** | PostgreSQL 16 + Prisma ORM in `packages/db` | Relational data integrity, UUID keys, nullable unique constraints, 15 models, many-to-many join tracking, migration versioning. Production seed guard. |
+| **Domain Logic** | `packages/core` | Shared business services, deduplication cascade, SSRF guard, safe HTTP probe, AI qualification, scoring calculator, Redis `CacheService`, and generalized provider factory. |
+| **Caching Layer** | Redis 7 + `CacheService` in `packages/core` | Fail-open Redis caching layer with bypass support (`?refresh=true`): website check results (TTL 24h), analytics overview (TTL 60s), AI qualification evidence hash check. Raw provider search queries are not cached until storage terms verified. |
+| **Async Queues** | Redis 7 + BullMQ | Non-blocking execution with deterministic job IDs (`discover:${jobId}`), retry with exponential backoff, isolated `browser` inspection queue. On-demand lead qualification returns 202 Accepted. |
 | **AI Engine** | `@google/genai` SDK | Official Google GenAI SDK with dynamic `GEMINI_MODEL` env variable, strict structured JSON output with Zod validation. Language toggle (`bn` / `en`) in Settings. |
 | **Places Discovery** | Google Places API (New) | Text Search & Place Details using strict field masks (`places.id`, `places.displayName`, `places.formattedAddress`, `places.websiteUri`, `places.internationalPhoneNumber`). Compliant TTL tracking via `refreshAfter`. |
-| **Web Search Provider** | Brave Search API (with WebSearchProvider abstraction) | Flexible interface allowing fallback to Serper or other providers. Verified storage policies for search results. |
+| **Web Search Provider** | Brave Search API (with WebSearchProvider abstraction) | Flexible interface allowing fallback to Serper or other providers. Verified storage policies for search results in `docs/compliance/`. |
 | **Website Verification** | Node.js `dns.promises`, native fetch, Playwright (Headless Chromium) | Safe HTTP probe + SSRF firewall. Playwright isolated to optional queue (`ENABLE_BROWSER_INSPECTION=false` by default). |
 | **Export Service** | Google Sheets API v4 (Google APIs SDK) & CSV | Service account OAuth2 JWT authentication, idempotent append, audit log creation, CSV export fallback with formula injection neutralization. |
 
@@ -405,6 +413,7 @@ model AiQualification {
   dokanMelaFitPitch       String
   recommendedOutreach     String   // Suggested pitch angle in Bangla or English
   outreachLanguage        String   @default("bn") // "bn" or "en"
+  evidenceHash            String?  // SHA-256 hash of public evidence to skip unchanged re-qualifications
   rawModelResponse        Json?
   qualifiedAt             DateTime @default(now())
 }
@@ -532,10 +541,22 @@ Candidate Discovery Pipeline:
 - **Classification Rules**:
   - `NO_WEBSITE_FOUND`: No candidate website URL discovered through any configured source; OR candidate is exclusively a social media/marketplace link (Facebook, Instagram, TikTok, Daraz, Bikroy); OR domain lookup returns `NXDOMAIN`; OR response body contains any keyword from `PARKED_DOMAIN_KEYWORDS`.
   - `UNKNOWN`: Candidate URL exists but HTTP probe timed out (>5,000ms), failed TLS handshake, or returned 5xx server errors.
-  - `HAS_WEBSITE`: Candidate domain resolves to a public IP, responds HTTP 200/3xx, serves valid HTML with non-empty `<title>`, does not match parked domain keywords, and business name tokens match title/meta tags.
+  - `HAS_WEBSITE`: Candidate domain resolves to a public IP, responds HTTP 200/3xx, serves valid HTML with non-empty `<title>`, does NOT match parked domain keywords, and business name tokens match title/meta tags.
 - **Product Definition & UI Copy**: In UI copy and documentation, `NO_WEBSITE_FOUND` is explicitly labeled: *"No independent website discovered through configured sources"*, never presented as absolute proof of non-existence.
 - **Filters**: "No website only" matches `NO_WEBSITE_FOUND` by default, with an optional checkbox: `[ ] Include UNKNOWN website status`.
 - **SSRF Protections**: Resolves DNS via `dns.promises.lookup()`, blocks RFC 1918 subnets, loopback, link-local / cloud metadata (`169.254.169.254`), restricts protocols to `http:` and `https:`, enforces 5s timeout, max 3 redirects, and max 2MB response size limit.
+
+---
+
+### 5.5 Redis Caching Architecture & CacheService (`packages/core`)
+To maximize throughput and prevent unnecessary outbound network traffic:
+- **`CacheService` in `packages/core`**: Implements fail-open Redis caching. If Redis is unavailable or fails, operations continue smoothly without throwing.
+- **Cache Invalidation & Bypass**: Every cached endpoint and service respects `?refresh=true` to force a cache bypass.
+- **Cache Targets & Policies**:
+  1. **Website Verification Results**: Key `website-check:${normalizedDomain}`, TTL 24 hours (`86400s`).
+  2. **Analytics Overview**: Key `analytics:overview`, TTL 60 seconds.
+  3. **AI Qualification**: No fixed TTL cache; instead, evidence changes are tracked via SHA-256 hash (`evidenceHash`). If public evidence has not changed since the last qualification, re-qualification is skipped.
+  4. **Provider Raw Search Results**: Raw queries to Brave Search and Google Places are **not** cached in Redis until explicit compliance reviews are completed in `docs/compliance/search-storage-policy.md`.
 
 ---
 
@@ -561,6 +582,7 @@ Scoring is strictly deterministic. The AI model is strictly prohibited from gene
   - Lead Qualification: `qualify:${leadId}`
   - Google Sheets Export: `export:${exportHistoryId}`
 - **Job Stage Lifecycle**: `QUEUED` -> `DISCOVERING` -> `VERIFYING` -> `EXTRACTING` -> `QUALIFYING` -> `DONE`. (Failure is tracked via `status = FAILED`, keeping stages clean).
+- **Asynchronous Qualification**: Once BullMQ is active in Phase 6, `POST /api/v1/leads/:id/qualify` enqueues a qualification job and returns `202 Accepted` with `{ jobId, status: 'QUEUED' }`.
 - **Browser Worker Isolation**: Playwright browser inspection runs in a dedicated `browser-inspect-queue` with low concurrency (1-2), disabled by default (`ENABLE_BROWSER_INSPECTION=false`), keeping the standard worker image lean (<200MB vs. ~1GB with Chromium).
 
 ---
@@ -583,24 +605,25 @@ Scoring is strictly deterministic. The AI model is strictly prohibited from gene
   - `GET /api/v1/leads/:id`
   - `PATCH /api/v1/leads/:id` (MEMBER & ADMIN)
   - `PATCH /api/v1/leads/bulk` (MEMBER & ADMIN)
-  - `POST /api/v1/leads/:id/qualify` (MEMBER & ADMIN)
+  - `POST /api/v1/leads/:id/qualify` (MEMBER & ADMIN - synchronous in Phase 1-5, async 202 in Phase 6+)
   - `GET /api/v1/leads/:id/notes`, `POST /api/v1/leads/:id/notes` (MEMBER & ADMIN)
   - `GET /api/v1/leads/:id/activity` (MEMBER & ADMIN)
 - **Exports & Analytics**:
   - `POST /api/v1/leads/export/sheets` (MEMBER & ADMIN)
   - `GET /api/v1/leads/export/csv` (MEMBER & ADMIN)
-  - `GET /api/v1/analytics/overview` (MEMBER & ADMIN)
+  - `GET /api/v1/analytics/overview` (MEMBER & ADMIN, cached with 60s TTL)
 - **Settings**:
   - `GET /api/v1/settings/status`
   - `GET /api/v1/settings/app`
   - `PUT /api/v1/settings/app` (ADMIN only)
+  - `POST /api/v1/settings/sheets/test` (ADMIN & MEMBER - verifies spreadsheet connectivity)
 
 ---
 
 ## 8. Third-Party Terms & Compliance
 
 1. **Google Maps Platform**: Place IDs stored permanently in `LeadSource.externalId`. Details cached with TTL (`LeadSource.refreshAfter`). UI displays Google attribution where Place data is shown.
-2. **Brave Search API Terms**: Verify data storage terms during Phase 3 provider setup to ensure query caching and result snippets comply with Brave's commercial search policies.
+2. **Brave Search API Terms**: Verify data storage terms during Phase 3 provider setup to ensure query caching and result snippets comply with Brave's commercial search policies (documented in `docs/compliance/search-storage-policy.md`).
 3. **Data Protection Note**: Internal tool for manual sales development; unsolicited mass messaging is prohibited.
 
 ---
@@ -613,7 +636,7 @@ Phase 2: Frontend Dashboard Layout & Lead Management UI (Next.js + shadcn)
 Phase 3: Discovery Providers & Ingestion Engine (packages/core)
 Phase 4: Facebook Discovery, Optional Meta Graph & Safe Website Verification (packages/core)
 Phase 5: Contact Extraction & Gemini AI Qualification Engine (packages/core)
-Phase 6: BullMQ Background Queue & Worker Daemon (Deterministic Job IDs)
-Phase 7: Google Sheets API Integration & CSV Exporter
-Phase 8: End-to-End Testing, Security Hardening & Deployment Assets
+Phase 6: BullMQ Background Queue & Worker Daemon (Deterministic Job IDs & 202 Qualification)
+Phase 7: Google Sheets API Integration & CSV Exporter (Export Endpoints & Bulk Actions)
+Phase 8: End-to-End Testing, Security Hardening, Redis Caching & Deployment Assets
 ```

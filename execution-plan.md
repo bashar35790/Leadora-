@@ -13,14 +13,16 @@ All code and packages reside directly within the root workspace:
 ```
 .
 ├── apps/
-│   ├── api/          # Express REST API (routes, controllers, auth middleware)
+│   ├── api/          # Express REST API (routes, controllers, auth middleware HS256)
 │   ├── web/          # Next.js 15 App Router Dashboard (English UI, Noto Sans Bengali fallback)
 │   └── worker/       # BullMQ background processors daemon
 ├── packages/
 │   ├── db/           # Prisma schema (15 models), migrations, and generated @dokanmela/db client
-│   ├── core/         # Shared business logic, domain services, provider interfaces & factories
+│   ├── core/         # Shared business logic, domain services, CacheService, provider interfaces & factories
 │   ├── shared/       # Shared types, enums, constants, and Zod validation schemas
 │   └── config/       # Shared ESLint, Prettier, and TypeScript configurations
+├── docs/
+│   └── compliance/   # Third-party compliance, search result storage, and attribution policies
 ├── docker-compose.yml
 ├── .env.example
 ├── .gitignore
@@ -32,11 +34,11 @@ All code and packages reside directly within the root workspace:
 └── tsconfig.base.json
 ```
 
-1. **`packages/db`**: Owns `prisma/schema.prisma` (15 models including `AppSetting`), migrations, and seeds. Exports typed client. Both `apps/api` and `apps/worker` import from `@dokanmela/db`.
-2. **`packages/core`**: Owns all domain business logic (`DedupService`, `WebsiteCheckerService`, `SafeHttpService`, `SsrfGuard`, `ContactExtractor`, `ScoringService`, `AiQualificationService`, `DiscoveryIngestionService`, provider interfaces, and generalized provider factories). Both `apps/api` and `apps/worker` import from `@dokanmela/core`. **Apps never import from each other.**
-3. **`packages/shared`**: Lightweight zero-dependency package for enums, Zod schemas, constants (`PARKED_DOMAIN_KEYWORDS`, BD phone regexes).
+1. **`packages/db`**: Owns `prisma/schema.prisma` (15 models including `AppSetting`), migrations, and seeds. Exports typed client singleton. Both `apps/api` and `apps/worker` import from `@dokanmela/db`. Seed script strictly aborts if `NODE_ENV=production` and default admin password is used.
+2. **`packages/core`**: Owns all domain business logic (`DedupService`, `WebsiteCheckerService`, `SafeHttpService`, `SsrfGuard`, `ContactExtractor`, `ScoringService`, `AiQualificationService`, `DiscoveryIngestionService`, `CacheService`, provider interfaces, and generalized provider factories). Both `apps/api` and `apps/worker` import from `@dokanmela/core`. **Apps never import from each other.**
+3. **`packages/shared`**: Lightweight zero-dependency package for enums, Zod schemas, constants (`PARKED_DOMAIN_KEYWORDS`, BD phone regexes). Includes its own Vitest config for unit testing normalizers and schemas.
 4. **Roles & Permissions**:
-   - `MEMBER`: Can qualify leads, retry search jobs, change lead status (single and bulk), add notes, view activity, and trigger exports.
+   - `MEMBER`: Can qualify leads, retry search jobs, change lead status (single and bulk), add notes, view activity, test Sheets connection, and trigger exports.
    - `ADMIN`: All member actions PLUS user management (`/api/v1/users`) and system settings mutations (`/api/v1/settings/app`).
 5. **Commit Message Format**:
    - **Do NOT use prefixes** such as `feat:`, `fix:`, `chore:`, `refactor:`, or `test:`.
@@ -63,20 +65,21 @@ All code and packages reside directly within the root workspace:
   - `docker-compose.yml`
   - `.env.example`
 - **Responsibility**: Create Docker Compose file specifying PostgreSQL 16 on port 5432 and Redis 7 on port 6379 with persistent named volumes and container health checks. Create `.env.example` defining all required system variables:
-  `NODE_ENV=development`, `API_PORT=5000`, `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/dokanmela?schema=public`, `REDIS_URL=redis://localhost:6379`, `JWT_SECRET=default-jwt-secret-key-replace-in-production`, `GEMINI_MODEL=gemini-2.5-flash`, `GEMINI_API_KEY=`, `BRAVE_SEARCH_API_KEY=`, `GOOGLE_PLACES_API_KEY=`, `USE_MOCK_PROVIDERS=true`, `ENABLE_BROWSER_INSPECTION=false`, `SEED_ADMIN_EMAIL=admin@dokanmela.local`, `SEED_ADMIN_PASSWORD=change-me-in-production`.
+  `NODE_ENV=development`, `API_PORT=5000`, `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/dokanmela?schema=public`, `REDIS_URL=redis://localhost:6379`, `JWT_SECRET=default-jwt-secret-key-replace-in-production`, `GEMINI_MODEL=gemini-2.5-flash`, `GEMINI_API_KEY=`, `BRAVE_SEARCH_API_KEY=`, `GOOGLE_PLACES_API_KEY=`, `USE_MOCK_PROVIDERS=true`, `ENABLE_BROWSER_INSPECTION=false`, `SEED_ADMIN_EMAIL=admin@dokanmela.local`, `SEED_ADMIN_PASSWORD=change-me-in-production`. Note that `JWT_SECRET` is shared between API and Web using `HS256`.
 - **Verification**: Run `docker compose config` to validate compose syntax.
 - **Git Commit**: `Add Docker Compose configuration and complete environment template`
 
-### Task 1.3: Create Shared Domain Types, Enums, and Constants
+### Task 1.3: Create Shared Domain Types, Enums, Constants, and Vitest Config
 - **Target Files**:
   - `packages/shared/package.json`
   - `packages/shared/tsconfig.json`
+  - `packages/shared/vitest.config.ts`
   - `packages/shared/src/types/enums.ts`
   - `packages/shared/src/types/models.ts`
   - `packages/shared/src/constants/parked-domains.ts`
   - `packages/shared/src/constants/phone.ts`
   - `packages/shared/src/index.ts`
-- **Responsibility**: Define core TypeScript enums (`Role`, `LeadStatus`, `WebsiteStatus`, `VerificationStatus`, `ContactType`, `JobType`, `JobStatus`, `JobStage`) and domain model interfaces in `packages/shared`. Define `PARKED_DOMAIN_KEYWORDS` constant list (`['domain for sale', 'buy this domain', 'parked domain', 'this domain is for sale', 'account suspended', 'website under construction', 'renew your domain', 'cgi-sys/defaultwebpage.cgi']`).
+- **Responsibility**: Define core TypeScript enums (`Role`, `LeadStatus`, `WebsiteStatus`, `VerificationStatus`, `ContactType`, `JobType`, `JobStatus`, `JobStage`) and domain model interfaces in `packages/shared`. Define `PARKED_DOMAIN_KEYWORDS` constant list. Add `vitest.config.ts` to `packages/shared` so upcoming normalizer and schema tests execute cleanly.
 - **Verification**: Run `pnpm --filter @dokanmela/shared build` and ensure types compile without error.
 - **Git Commit**: `Define core domain enums and parked domain constants in shared package`
 
@@ -85,7 +88,7 @@ All code and packages reside directly within the root workspace:
   - `packages/shared/src/utils/phone.ts`
   - `packages/shared/src/utils/phone.test.ts`
 - **Responsibility**: Implement a phone normalization utility that parses Bangladeshi phone numbers (handling local prefixes `01...`, `8801...`, `+8801...`, spaces, and hyphens) and formats them into strict E.164 (`+8801XXXXXXXXX`). Invalid numbers return `null`.
-- **Verification**: Run `pnpm --filter @dokanmela/shared test` to verify unit tests for valid and invalid BD phone inputs.
+- **Verification**: Run `pnpm --filter @dokanmela/shared test` to verify unit tests for valid and invalid BD phone inputs using Vitest.
 - **Git Commit**: `Implement Bangladeshi phone validation and E.164 normalization utility`
 
 ### Task 1.5: Implement Unicode NFC Bangla String Normalizer
@@ -93,7 +96,7 @@ All code and packages reside directly within the root workspace:
   - `packages/shared/src/utils/string.ts`
   - `packages/shared/src/utils/string.test.ts`
 - **Responsibility**: Implement string normalization applying Unicode NFC normalization, lowercasing, whitespace trimming, and punctuation stripping via Unicode property escapes `[\p{P}\p{S}]`, retaining alphanumeric characters across both English and Bengali scripts.
-- **Verification**: Run unit tests on Bangla merchant names with varying punctuation and diacritics.
+- **Verification**: Run unit tests on Bangla merchant names with varying punctuation and diacritics via Vitest.
 - **Git Commit**: `Add Unicode NFC string normalizer supporting English and Bengali scripts`
 
 ### Task 1.6: Define Shared Zod Validation Schemas
@@ -127,12 +130,12 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Run `pnpm --filter @dokanmela/db prisma validate` to confirm schema validity.
 - **Git Commit**: `Create database package with 15 Prisma models and client export`
 
-### Task 1.9: Implement Database Seed Script with Configurable Admin
+### Task 1.9: Implement Database Seed Script with Production Password Guard
 - **Target Files**:
   - `packages/db/prisma/seed.ts`
-- **Responsibility**: Write a database seed script that reads `SEED_ADMIN_EMAIL` (default: `admin@dokanmela.local`) and `SEED_ADMIN_PASSWORD` (default: `change-me-in-production`) to create the initial `ADMIN` user, and seeds initial `AppSetting` defaults (AI language `bn`, default Sheets config) and 5 realistic Bangladeshi merchant leads with authentic Bangla names and contacts.
-- **Verification**: Run `pnpm --filter @dokanmela/db db push` and `pnpm --filter @dokanmela/db db seed`.
-- **Git Commit**: `Implement database seed script with configurable administrator and test leads`
+- **Responsibility**: Write a database seed script that reads `SEED_ADMIN_EMAIL` (default: `admin@dokanmela.local`) and `SEED_ADMIN_PASSWORD` (default: `change-me-in-production`). **Critical Guard**: If `NODE_ENV=production` and `SEED_ADMIN_PASSWORD === 'change-me-in-production'`, throw an error and abort the seed. Seeds initial `AppSetting` defaults (AI language `bn`, default Sheets config) and 5 realistic Bangladeshi merchant leads with authentic Bangla names and contacts.
+- **Verification**: Run seed in development mode, assert admin and leads are created; test that production mode with default password aborts.
+- **Git Commit**: `Implement database seed script with production guard and default leads`
 
 ### Task 1.10: Scaffold Express API Server Structure
 - **Target Files**:
@@ -145,13 +148,13 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Start API server with `pnpm --filter @dokanmela/api dev` and verify `GET /health` returns 200 OK on port 5000.
 - **Git Commit**: `Scaffold Express API server with configuration and error handling`
 
-### Task 1.11: Implement JWT Cookie Authentication Middleware
+### Task 1.11: Implement JWT Cookie Authentication Middleware (HS256)
 - **Target Files**:
   - `apps/api/src/services/auth.service.ts`
   - `apps/api/src/middleware/auth.ts`
   - `apps/api/src/controllers/auth.controller.ts`
   - `apps/api/src/routes/auth.routes.ts`
-- **Responsibility**: Implement JWT authentication. `POST /api/v1/auth/login` verifies bcrypt password and issues an `httpOnly`, `SameSite=lax` cookie (`secure` only when `NODE_ENV=production`). `POST /api/v1/auth/logout` clears the cookie. `GET /api/v1/auth/me` returns the authenticated user session.
+- **Responsibility**: Implement JWT authentication using algorithm `HS256`. `POST /api/v1/auth/login` verifies bcrypt password and issues an `httpOnly`, `SameSite=lax` cookie (`secure` only when `NODE_ENV=production`). `POST /api/v1/auth/logout` clears the cookie. `GET /api/v1/auth/me` returns the authenticated user session.
 - **Verification**: Verify login sets `Set-Cookie` header and protected route rejects unauthorized requests.
 - **Git Commit**: `Implement JWT cookie authentication service and route handlers`
 
@@ -177,21 +180,23 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Verify a `MEMBER` user receives 403 Forbidden when creating a user, while an `ADMIN` succeeds.
 - **Git Commit**: `Add administrator user management endpoints with role-based access control`
 
-### Task 1.15: Create Core Package (packages/core) and Implement DedupService
+### Task 1.15: Create Core Package (packages/core) with Vitest and DedupService
 - **Target Files**:
   - `packages/core/package.json`
   - `packages/core/tsconfig.json`
+  - `packages/core/vitest.config.ts`
   - `packages/core/src/services/dedup.service.ts`
+  - `packages/core/test/dedup.service.test.ts`
   - `packages/core/src/index.ts`
-- **Responsibility**: Initialize `@dokanmela/core` and implement `DedupService` implementing the matching priority cascade (Place ID > Facebook URL > domain > phone > fuzzy name + city). Wrap database operations to catch Prisma `P2002` unique constraint collisions and cleanly merge/associate instead of throwing.
-- **Verification**: Write unit tests simulating duplicate inserts and verifying duplicate resolution.
-- **Git Commit**: `Create core package and implement deduplication service with conflict resolution`
+- **Responsibility**: Initialize `@dokanmela/core` and configure Vitest with a mocked Prisma client runner. Implement `DedupService` implementing the matching priority cascade (Place ID > Facebook URL > domain > phone > fuzzy name + city). Wrap database operations to catch Prisma `P2002` unique constraint collisions and cleanly merge/associate instead of throwing.
+- **Verification**: Run unit tests in `packages/core` with mocked Prisma client simulating duplicate inserts and verifying duplicate resolution.
+- **Git Commit**: `Create core package with Vitest configuration and deduplication service`
 
-### Task 1.16: Configure Vitest Test Runner and Test Database Setup
+### Task 1.16: Configure Vitest Test Runner and Test Database Setup in apps/api
 - **Target Files**:
   - `apps/api/vitest.config.ts`
   - `apps/api/test/setup.ts`
-- **Responsibility**: Setup Vitest and Supertest testing harness in `apps/api` with test environment isolation pointing to separate test database `dokanmela_test` and executing `prisma migrate deploy` during setup.
+- **Responsibility**: Setup Vitest and Supertest testing harness in `apps/api` with test environment isolation pointing to separate test database `dokanmela_test` and executing `prisma migrate deploy` during setup. (Database-backed tests live in `apps/api`).
 - **Verification**: Run `pnpm --filter @dokanmela/api test` and verify test suite executes against test DB.
 - **Git Commit**: `Configure Vitest testing environment and test database runner for API`
 
@@ -236,12 +241,12 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Call endpoint and verify calculations against seeded test database records.
 - **Git Commit**: `Implement analytics overview endpoint with KPI metrics and score distributions`
 
-### Task 1.22: Implement Settings Status and App Configuration API Endpoints
+### Task 1.22: Implement Settings Status, App Config, and Sheets Test API Endpoints
 - **Target Files**:
   - `apps/api/src/controllers/settings.controller.ts`
   - `apps/api/src/routes/settings.routes.ts`
-- **Responsibility**: Implement `GET /api/v1/settings/status` (checks status of external providers, Redis, DB), `GET /api/v1/settings/app` (reads AI outreach language and Sheets config from `AppSetting`), and `PUT /api/v1/settings/app` (ADMIN only: updates AI outreach language `bn`/`en` and default Google Sheets ID).
-- **Verification**: Verify `MEMBER` can read settings but cannot update them; `ADMIN` can update settings.
+- **Responsibility**: Implement `GET /api/v1/settings/status` (checks status of external providers, Redis, DB), `GET /api/v1/settings/app` (reads AI outreach language and Sheets config from `AppSetting`), `PUT /api/v1/settings/app` (ADMIN only: updates AI outreach language `bn`/`en` and default Google Sheets ID), and `POST /api/v1/settings/sheets/test` (tests connection to configured Google Spreadsheet).
+- **Verification**: Verify `MEMBER` can read settings and test connection but cannot update settings; `ADMIN` can update settings.
 - **Git Commit**: `Implement settings status and application configuration API endpoints`
 
 ---
@@ -287,11 +292,11 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Verify QueryProvider wraps root layout and handles query caching.
 - **Git Commit**: `Implement type-safe API client and TanStack Query provider`
 
-### Task 2.5: Implement Client Authentication State and Edge Route Guard with jose
+### Task 2.5: Implement Client Authentication State and Edge Route Guard with jose (HS256)
 - **Target Files**:
   - `apps/web/src/middleware.ts`
   - `apps/web/src/hooks/use-auth.ts`
-- **Responsibility**: Implement Next.js edge middleware using `jose` library to verify the JWT signature from session cookies to protect dashboard routes (`/discovery`, `/leads`, `/settings`, `/users`, `/jobs`). Create `useAuth` hook for reading current user state and triggering logout.
+- **Responsibility**: Implement Next.js edge middleware using `jose` library to verify the JWT signature (`HS256`) using `process.env.JWT_SECRET` from session cookies to protect dashboard routes (`/discovery`, `/leads`, `/settings`, `/users`, `/jobs`). Create `useAuth` hook for reading current user state and triggering logout.
 - **Verification**: Verify that tampered or expired tokens are rejected on edge and redirect to `/login`.
 - **Git Commit**: `Implement edge route protection middleware with JWT signature verification`
 
@@ -337,7 +342,7 @@ All code and packages reside directly within the root workspace:
 - **Target Files**:
   - `apps/web/src/components/leads/bulk-action-bar.tsx`
   - `apps/web/src/lib/csv-export.ts`
-- **Responsibility**: Implement floating action bar appearing on row selection with "Export Selected to CSV" and "Change Status" bulk dropdown connected to `PATCH /api/v1/leads/bulk`.
+- **Responsibility**: Implement floating action bar appearing on row selection with "Export Selected to CSV" and "Change Status" bulk dropdown connected to `PATCH /api/v1/leads/bulk`. (Task 7.6 will later wire the "Export to Google Sheets" button).
 - **Verification**: Select multiple rows, update status to `REVIEWED`, and assert table updates reactively.
 - **Git Commit**: `Add bulk selection action bar and bulk status update integration`
 
@@ -386,14 +391,14 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Verify non-admin users cannot access this page and admin can create new members.
 - **Git Commit**: `Build user management interface with creation dialog for administrators`
 
-### Task 2.16: Build Settings Page with API Status, Sheets Config, and AI Language
+### Task 2.16: Build Settings Page with API Status, Sheets Config Form, and AI Language
 - **Target Files**:
   - `apps/web/src/app/(dashboard)/settings/page.tsx`
   - `apps/web/src/components/settings/api-health-pills.tsx`
   - `apps/web/src/components/settings/ai-settings-form.tsx`
   - `apps/web/src/components/settings/sheets-config-form.tsx`
-- **Responsibility**: Build settings view displaying API status indicators, Google Sheets default spreadsheet ID configuration, and default AI outreach language toggle (`bn` / `en`) stored via `AppSetting`.
-- **Verification**: Toggle AI language preference, save, and verify setting persists via API.
+- **Responsibility**: Build settings view displaying API status indicators, AI outreach language toggle (`bn` / `en`), and build the Google Sheets configuration form (Spreadsheet ID, Sheet Name, and Test Connection button wired to `GET/PUT /api/v1/settings/app` and `POST /api/v1/settings/sheets/test`).
+- **Verification**: Toggle AI language preference, test Sheets connection, save, and verify settings persist via API.
 - **Git Commit**: `Build settings view with API health status and application configuration forms`
 
 ### Task 2.17: Write Frontend Component and Render Tests
@@ -447,11 +452,11 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Test that newly created Google Places leads have valid `refreshAfter` timestamps.
 - **Git Commit**: `Add Google Places TTL caching metadata service for policy compliance`
 
-### Task 3.6: Audit Brave Search Storage Terms and Search Query Builder
+### Task 3.6: Create docs/compliance and Audit Brave Search Storage Terms
 - **Target Files**:
-  - `packages/core/src/providers/search/brave-query-builder.ts`
   - `docs/compliance/search-storage-policy.md`
-- **Responsibility**: Document Brave Search API storage policy and create targeted query builder producing structured search expressions (`site:facebook.com "{Category}" "{Location}" Bangladesh`).
+  - `packages/core/src/providers/search/brave-query-builder.ts`
+- **Responsibility**: Create `docs/compliance/` directory and document Brave Search API storage policy and compliance guidelines. Create targeted query builder producing structured search expressions (`site:facebook.com "{Category}" "{Location}" Bangladesh`). (Note: Raw search results are not cached in Redis until explicit compliance audit).
 - **Verification**: Unit test query builder with various Bangladeshi city and category combinations.
 - **Git Commit**: `Implement search query builder and document search API compliance policies`
 
@@ -570,7 +575,7 @@ All code and packages reside directly within the root workspace:
 ### Task 5.5: Implement Gemini AI Qualification Service with Structured Output
 - **Target Files**:
   - `packages/core/src/services/ai-qualification.service.ts`
-- **Responsibility**: Implement `AiLeadQualificationService` calling Gemini with strict JSON schema enforcement (`responseSchema`). Require `hasProductShowcase: boolean` with `productEvidenceSnippet` and `hasOnlineOrdering: boolean` with `orderingEvidenceSnippet`. Zero contact hallucination guardrails.
+- **Responsibility**: Implement `AiLeadQualificationService` calling Gemini with strict JSON schema enforcement (`responseSchema`). Require `hasProductShowcase: boolean` with `productEvidenceSnippet` and `hasOnlineOrdering: boolean` with `orderingEvidenceSnippet`. Calculate SHA-256 hash of public evidence into `evidenceHash` to skip unchanged re-qualifications. Zero contact hallucination guardrails.
 - **Verification**: Validate that AI model output conforms to Zod schema before database persistence.
 - **Git Commit**: `Implement Gemini AI lead qualification service with structured JSON validation`
 
@@ -592,7 +597,7 @@ All code and packages reside directly within the root workspace:
 - **Target Files**:
   - `apps/api/src/controllers/lead-qualify.controller.ts`
   - `apps/api/src/routes/lead.routes.ts`
-- **Responsibility**: Add `POST /api/v1/leads/:id/qualify` route allowing an authenticated user (`MEMBER` or `ADMIN`) to trigger an immediate re-qualification and score recalculation for a lead.
+- **Responsibility**: Add `POST /api/v1/leads/:id/qualify` route allowing an authenticated user (`MEMBER` or `ADMIN`) to trigger an immediate re-qualification and score recalculation for a lead (synchronous in Phase 5; Phase 6 updates to 202 async).
 - **Verification**: Trigger endpoint on seeded lead and verify score and AI summary are updated.
 - **Git Commit**: `Add on-demand lead re-qualification endpoint and score recalculation`
 
@@ -641,12 +646,13 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Enqueue lead verification and assert lead `websiteStatus` updates to verified value.
 - **Git Commit**: `Implement website verification queue processor and evidence recorder`
 
-### Task 6.5: Implement Qualification Queue Processor
+### Task 6.5: Implement Asynchronous Qualification Processor and 202 Endpoint Update
 - **Target Files**:
   - `apps/worker/src/processors/qualification.processor.ts`
-- **Responsibility**: Implement qualification processor calling `AiLeadQualificationService` and `ScoringService` from `@dokanmela/core`, persisting AI insights, and computing deterministic lead scores.
-- **Verification**: Process qualification job and verify `LeadScore` and `AiQualification` records are saved.
-- **Git Commit**: `Implement AI qualification queue processor and score calculation`
+  - `apps/api/src/controllers/lead-qualify.controller.ts`
+- **Responsibility**: Implement qualification processor calling `AiLeadQualificationService` and `ScoringService` from `@dokanmela/core`, persisting AI insights and scores. Update `POST /api/v1/leads/:id/qualify` in `apps/api` to enqueue a BullMQ qualification job and return `202 Accepted` with `{ jobId, status: 'QUEUED' }`.
+- **Verification**: Call qualify API endpoint, assert 202 Accepted is returned, and worker completes the qualification asynchronously.
+- **Git Commit**: `Implement asynchronous qualification queue processor and update endpoint to return 202`
 
 ### Task 6.6: Implement Optional Playwright Headless Browser Inspection Processor
 - **Target Files**:
@@ -718,19 +724,21 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Run two exports on the same lead set and assert duplicates are filtered.
 - **Git Commit**: `Implement export history logging and duplicate export prevention`
 
-### Task 7.5: Implement Google Sheets Background Export Queue Processor in Worker
+### Task 7.5: Implement Google Sheets Export Endpoints and Worker Queue Processor
 - **Target Files**:
+  - `apps/api/src/controllers/sheets-export.controller.ts`
+  - `apps/api/src/routes/export.routes.ts`
   - `apps/worker/src/processors/export.processor.ts`
-- **Responsibility**: Implement `export-queue` processor in `apps/worker` to handle large lead volume exports asynchronously without blocking HTTP responses.
+- **Responsibility**: Implement `POST /api/v1/leads/export/sheets` in `apps/api` enqueuing an export job to BullMQ `export-queue`. Implement the worker processor executing the export via `SheetsExportService` from `@dokanmela/core`. Also add `POST /api/v1/settings/sheets/test` to test connectivity.
 - **Verification**: Trigger export via API and verify worker processes the export job in the background.
-- **Git Commit**: `Implement asynchronous Google Sheets export queue processor in worker`
+- **Git Commit**: `Implement Google Sheets export endpoints and worker queue processor`
 
-### Task 7.6: Connect Google Sheets Settings UI to AppSetting Storage
+### Task 7.6: Wire Google Sheets Export to Leads Bulk Action Bar
 - **Target Files**:
-  - `apps/web/src/components/settings/google-sheets-config.tsx`
-- **Responsibility**: Connect settings UI to `GET/PUT /api/v1/settings/app` allowing administrators to view Google Sheets service account status, update default Spreadsheet ID, and test spreadsheet connectivity.
-- **Verification**: Save Spreadsheet ID in settings and test connection button reports success.
-- **Git Commit**: `Build Google Sheets configuration and connection test interface in settings`
+  - `apps/web/src/components/leads/bulk-action-bar.tsx`
+- **Responsibility**: Add "Export to Google Sheets" action button to the existing bulk action bar, triggering `POST /api/v1/leads/export/sheets` for selected lead IDs with loading feedback and toast notifications. (Wires up to existing Sheets config from Task 2.16 without duplicate components).
+- **Verification**: Select leads in table, click "Export to Google Sheets", and assert API request succeeds.
+- **Git Commit**: `Connect Google Sheets export trigger to leads table bulk action bar`
 
 ### Task 7.7: Write Unit and Integration Tests for Export Services
 - **Target Files**:
@@ -741,7 +749,7 @@ All code and packages reside directly within the root workspace:
 
 ---
 
-## Phase 8: End-to-End Testing, Security Hardening & Deployment Assets
+## Phase 8: End-to-End Testing, Security Hardening, Redis Caching & Deployment Assets
 
 ### Task 8.1: Write Full End-to-End Pipeline Integration Test
 - **Target Files**:
@@ -765,7 +773,22 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Inspect response headers on API requests and verify Redis keys are created for rate limits.
 - **Git Commit**: `Switch API rate limiting to Redis store and configure production security headers`
 
-### Task 8.4: Create Production Multi-Stage Dockerfiles
+### Task 8.4: Implement Redis Caching Layer with Fail-Open CacheService in packages/core
+- **Target Files**:
+  - `packages/core/src/services/cache.service.ts`
+  - `packages/core/src/services/cache.service.test.ts`
+  - `apps/api/src/controllers/analytics.controller.ts`
+  - `packages/core/src/services/website-checker.service.ts`
+- **Responsibility**: Implement `CacheService` in `packages/core` connecting to Redis:
+  - Fail-open: If Redis is down, log warning and continue without failing operations.
+  - Bypass: Support `?refresh=true` query param.
+  - Keys and TTLs: Website check results (`website-check:${normalizedDomain}`, TTL 24h), Analytics overview (`analytics:overview`, TTL 60s).
+  - AI qualification evidence check: Skips re-qualification if SHA-256 evidence hash matches.
+  - Raw Brave/Places results are not cached.
+- **Verification**: Run tests asserting cache hits, cache bypass with `?refresh=true`, and fail-open behavior when Redis client mock throws.
+- **Git Commit**: `Implement fail-open Redis caching layer and integrate into analytics and verification`
+
+### Task 8.5: Create Production Multi-Stage Dockerfiles
 - **Target Files**:
   - `apps/api/Dockerfile`
   - `apps/web/Dockerfile`
@@ -775,7 +798,7 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Run `docker build` on each Dockerfile and verify image builds cleanly.
 - **Git Commit**: `Create optimized multi-stage Dockerfiles for web, api, and worker services`
 
-### Task 8.5: Write Comprehensive Production README Documentation
+### Task 8.6: Write Comprehensive Production README Documentation
 - **Target Files**:
   - `README.md`
   - `docs/architecture.md`
