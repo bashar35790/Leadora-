@@ -1,0 +1,12 @@
+node_modules
+.pnpm-store
+dist
+.turbo
+.next
+out
+coverage
+*.log
+.env
+.env.local
+.env.*.local
+
