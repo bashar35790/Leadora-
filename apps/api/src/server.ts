@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { env, effectivePort } from './config/env.js';
+import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.routes.js';
 
@@ -11,6 +12,9 @@ export function createApp(): Express {
 
   // Security Headers
   app.use(helmet());
+
+  // CSRF / Origin Verification (runs before CORS so forged origins get 403)
+  app.use(csrfProtection);
 
   // CORS Configuration
   const allowedOrigins = env.ALLOWED_ORIGINS.split(',').map(o => o.trim());
