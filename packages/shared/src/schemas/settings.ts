@@ -15,4 +15,6 @@ export const testSheetsConnectionSchema = z.object({
 });
 
 export type UpdateAppSettingsInput = z.infer<typeof updateAppSettingsSchema>;
-export type TestSheetsConnectionInput = z.infer<typeof testSheetsConnectionSchema>;
+export type TestSheetsConnectionInput = z.infer<
+  typeof testSheetsConnectionSchema
+>;

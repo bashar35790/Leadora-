@@ -9,11 +9,12 @@
 
 ## 1. System Overview & Core Objectives
 
-DokanMela is an e-commerce SaaS platform enabling Bangladeshi retail businesses, boutiques, cosmetics shops, and consumer brands to launch branded e-commerce storefronts. In Bangladesh, tens of thousands of merchants operate primarily on Facebook and Instagram without independent transactional websites. 
+DokanMela is an e-commerce SaaS platform enabling Bangladeshi retail businesses, boutiques, cosmetics shops, and consumer brands to launch branded e-commerce storefronts. In Bangladesh, tens of thousands of merchants operate primarily on Facebook and Instagram without independent transactional websites.
 
 **DokanMela Lead Finder** discovers, verifies, qualifies, scores, and delivers high-intent sales leads to DokanMela's sales team.
 
 ### Primary Lead Criteria
+
 1. **Location**: Bangladesh (Dhaka, Chattogram, Sylhet, Rajshahi, Khulna, etc.).
 2. **Facebook Presence**: Verified active Facebook business page or commerce presence.
 3. **Website Status**: `NO_WEBSITE_FOUND` (no independent branded e-commerce site detected through configured sources) or `UNKNOWN` (under-construction, broken, or timed-out domain).
@@ -21,6 +22,7 @@ DokanMela is an e-commerce SaaS platform enabling Bangladeshi retail businesses,
 5. **AI Qualification**: High DokanMela Fit Score calculated deterministically + qualitative pitch points and outreach angles generated via Gemini API in Bangla or English (selectable in Settings).
 
 ### Legal & Compliance Notice
+
 - **Compliance Scope**: This application extracts and indexes publicly available business contact information exclusively for legitimate B2B sales development by DokanMela's direct sales representatives.
 - **Prohibited Uses**: It is strictly forbidden to use this system for automatic mass unsolicited spamming, private data scraping, or bypassing access barriers/login screens.
 - **Regulatory Context**: Respect applicable Bangladesh data protection norms, telecom guidelines regarding B2B outreach, and the Terms of Service of Google Maps Platform, Brave Search, and Meta.
@@ -137,22 +139,22 @@ All frontend, backend, worker, shared packages, and database configurations resi
 
 ## 3. Technology Stack & Component Responsibilities
 
-| Tier / Module | Technology | Rationale & Responsibility |
-|---|---|---|
-| **Monorepo Manager** | pnpm + Turborepo | High-performance caching, cross-package dependency resolution, single lockfile. |
-| **Frontend UI** | Next.js 15 (App Router), Tailwind CSS, shadcn/ui, Lucide React | English SaaS interface, responsive tables, modern dashboard styling (dark navy sidebar + crisp white canvas). Noto Sans Bengali fallback font. |
-| **Frontend State & Charts**| TanStack Query v5, Recharts, React Hook Form, Zod | Resilient server cache invalidation, live polling for discovery jobs, visual score distributions. |
-| **Backend API** | Node.js 22 LTS, Express.js, TypeScript | Modular REST controllers, middleware pipelines, strict input validation via Zod, rate limiting on auth endpoints. |
-| **Authentication & CSRF** | Backend JWT (HS256) stored in `httpOnly`, `SameSite=lax` cookie (`secure` only when `NODE_ENV=production`). Next.js proxies `/api/*` to API (same-origin). Edge middleware validates signature using `jose` with `HS256`. CSRF protection via Origin header validation and JSON-only Content-Type enforcement. Only ADMIN can create users. |
-| **Database & ORM** | PostgreSQL 16 + Prisma ORM in `packages/db` | Relational data integrity, UUID keys, nullable unique constraints, 15 models, many-to-many join tracking, migration versioning. Production seed guard. |
-| **Domain Logic** | `packages/core` | Shared business services, deduplication cascade, SSRF guard, safe HTTP probe, AI qualification, scoring calculator, Redis `CacheService`, and generalized provider factory. |
-| **Caching Layer** | Redis 7 + `CacheService` in `packages/core` | Fail-open Redis caching layer with bypass support (`?refresh=true`): website check results (TTL 24h), analytics overview (TTL 60s), AI qualification evidence hash check. Raw provider search queries are not cached until storage terms verified. |
-| **Async Queues** | Redis 7 + BullMQ | Non-blocking execution with deterministic job IDs (`discover:${jobId}`), retry with exponential backoff, isolated `browser` inspection queue. On-demand lead qualification returns 202 Accepted. |
-| **AI Engine** | `@google/genai` SDK | Official Google GenAI SDK with dynamic `GEMINI_MODEL` env variable, strict structured JSON output with Zod validation. Language toggle (`bn` / `en`) in Settings. |
-| **Places Discovery** | Google Places API (New) | Text Search & Place Details using strict field masks (`places.id`, `places.displayName`, `places.formattedAddress`, `places.websiteUri`, `places.internationalPhoneNumber`). Compliant TTL tracking via `refreshAfter`. |
-| **Web Search Provider** | Brave Search API (with WebSearchProvider abstraction) | Flexible interface allowing fallback to Serper or other providers. Verified storage policies for search results in `docs/compliance/`. |
-| **Website Verification** | Node.js `dns.promises`, native fetch, Playwright (Headless Chromium) | Safe HTTP probe + SSRF firewall. Playwright isolated to optional queue (`ENABLE_BROWSER_INSPECTION=false` by default). |
-| **Export Service** | Google Sheets API v4 (Google APIs SDK) & CSV | Service account OAuth2 JWT authentication, idempotent append, audit log creation, CSV export fallback with formula injection neutralization. |
+| Tier / Module               | Technology                                                                                                                                                                                                                                                                                                                                  | Rationale & Responsibility                                                                                                                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Monorepo Manager**        | pnpm + Turborepo                                                                                                                                                                                                                                                                                                                            | High-performance caching, cross-package dependency resolution, single lockfile.                                                                                                                                                                    |
+| **Frontend UI**             | Next.js 15 (App Router), Tailwind CSS, shadcn/ui, Lucide React                                                                                                                                                                                                                                                                              | English SaaS interface, responsive tables, modern dashboard styling (dark navy sidebar + crisp white canvas). Noto Sans Bengali fallback font.                                                                                                     |
+| **Frontend State & Charts** | TanStack Query v5, Recharts, React Hook Form, Zod                                                                                                                                                                                                                                                                                           | Resilient server cache invalidation, live polling for discovery jobs, visual score distributions.                                                                                                                                                  |
+| **Backend API**             | Node.js 22 LTS, Express.js, TypeScript                                                                                                                                                                                                                                                                                                      | Modular REST controllers, middleware pipelines, strict input validation via Zod, rate limiting on auth endpoints.                                                                                                                                  |
+| **Authentication & CSRF**   | Backend JWT (HS256) stored in `httpOnly`, `SameSite=lax` cookie (`secure` only when `NODE_ENV=production`). Next.js proxies `/api/*` to API (same-origin). Edge middleware validates signature using `jose` with `HS256`. CSRF protection via Origin header validation and JSON-only Content-Type enforcement. Only ADMIN can create users. |
+| **Database & ORM**          | PostgreSQL 16 + Prisma ORM in `packages/db`                                                                                                                                                                                                                                                                                                 | Relational data integrity, UUID keys, nullable unique constraints, 15 models, many-to-many join tracking, migration versioning. Production seed guard.                                                                                             |
+| **Domain Logic**            | `packages/core`                                                                                                                                                                                                                                                                                                                             | Shared business services, deduplication cascade, SSRF guard, safe HTTP probe, AI qualification, scoring calculator, Redis `CacheService`, and generalized provider factory.                                                                        |
+| **Caching Layer**           | Redis 7 + `CacheService` in `packages/core`                                                                                                                                                                                                                                                                                                 | Fail-open Redis caching layer with bypass support (`?refresh=true`): website check results (TTL 24h), analytics overview (TTL 60s), AI qualification evidence hash check. Raw provider search queries are not cached until storage terms verified. |
+| **Async Queues**            | Redis 7 + BullMQ                                                                                                                                                                                                                                                                                                                            | Non-blocking execution with deterministic job IDs (`discover:${jobId}`), retry with exponential backoff, isolated `browser` inspection queue. On-demand lead qualification returns 202 Accepted.                                                   |
+| **AI Engine**               | `@google/genai` SDK                                                                                                                                                                                                                                                                                                                         | Official Google GenAI SDK with dynamic `GEMINI_MODEL` env variable, strict structured JSON output with Zod validation. Language toggle (`bn` / `en`) in Settings.                                                                                  |
+| **Places Discovery**        | Google Places API (New)                                                                                                                                                                                                                                                                                                                     | Text Search & Place Details using strict field masks (`places.id`, `places.displayName`, `places.formattedAddress`, `places.websiteUri`, `places.internationalPhoneNumber`). Compliant TTL tracking via `refreshAfter`.                            |
+| **Web Search Provider**     | Brave Search API (with WebSearchProvider abstraction)                                                                                                                                                                                                                                                                                       | Flexible interface allowing fallback to Serper or other providers. Verified storage policies for search results in `docs/compliance/`.                                                                                                             |
+| **Website Verification**    | Node.js `dns.promises`, native fetch, Playwright (Headless Chromium)                                                                                                                                                                                                                                                                        | Safe HTTP probe + SSRF firewall. Playwright isolated to optional queue (`ENABLE_BROWSER_INSPECTION=false` by default).                                                                                                                             |
+| **Export Service**          | Google Sheets API v4 (Google APIs SDK) & CSV                                                                                                                                                                                                                                                                                                | Service account OAuth2 JWT authentication, idempotent append, audit log creation, CSV export fallback with formula injection neutralization.                                                                                                       |
 
 ---
 
@@ -318,24 +320,24 @@ model Lead {
   city                  String?
   status                LeadStatus         @default(NEW)
   firstDiscoveredByJobId String?           // ID of the job that first discovered this lead
-  
+
   // Facebook Discovery (Canonical format e.g. https://facebook.com/<slug-or-id>)
   facebookUrl           String?            @unique
   facebookPageId        String?
   hasActiveFacebook     Boolean            @default(false)
-  
+
   // Website Discovery & Status
   websiteUrl            String?
   normalizedDomain      String?            @unique // e.g. brandname.com (naked domain or subdomain)
   websiteStatus         WebsiteStatus      @default(UNKNOWN)
   websiteCheckedAt      DateTime?
-  
+
   // Contact Normalization (E.164 BD format)
   normalizedPhone       String?            @unique // e.g. +88017XXXXXXXX
-  
+
   // Aggregated Score
   totalScore            Int                @default(0) // 0 to 100
-  
+
   // Relations
   searchJobs            SearchJobLead[]
   contacts              LeadContact[]
@@ -344,7 +346,7 @@ model Lead {
   aiQualification       AiQualification?
   notes                 LeadNote[]
   exportLogs            ExportLeadItem[]
-  
+
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
 
@@ -364,7 +366,7 @@ model LeadContact {
   verificationStatus VerificationStatus @default(UNVERIFIED)
   sourceUrl          String             // Mandatory public source URL
   extractedAt        DateTime           @default(now())
-  
+
   @@unique([leadId, type, value])
   @@index([leadId])
 }
@@ -490,12 +492,15 @@ model AppSetting {
 ## 5. Architectural Components & Service Design
 
 ### 5.1 Deduplication Architecture & DedupService (`packages/core`)
+
 Postgres permits multiple `NULL` values in single-column unique constraints. We apply nullable unique constraints on:
+
 - `facebookUrl` (canonicalized format e.g. `https://facebook.com/aarongbd`)
 - `normalizedDomain` (canonicalized naked host e.g. `boutiquexyz.com`)
 - `normalizedPhone` (standardized E.164 e.g. `+8801711000000`)
 
 The application layer `DedupService` implements an ordered matching cascade:
+
 1. **Google Place ID**: If an existing lead matches `LeadSource.externalId` with provider `GOOGLE_PLACES`, match immediately.
 2. **Canonical Facebook URL**: If candidate's canonical Facebook URL matches existing `facebookUrl`, match.
 3. **Canonical Domain**: If candidate's naked domain matches existing `normalizedDomain`, match.
@@ -542,14 +547,16 @@ Candidate Discovery Pipeline:
   - `NO_WEBSITE_FOUND`: No candidate website URL discovered through any configured source; OR candidate is exclusively a social media/marketplace link (Facebook, Instagram, TikTok, Daraz, Bikroy); OR domain lookup returns `NXDOMAIN`; OR response body contains any keyword from `PARKED_DOMAIN_KEYWORDS`.
   - `UNKNOWN`: Candidate URL exists but HTTP probe timed out (>5,000ms), failed TLS handshake, or returned 5xx server errors.
   - `HAS_WEBSITE`: Candidate domain resolves to a public IP, responds HTTP 200/3xx, serves valid HTML with non-empty `<title>`, does NOT match parked domain keywords, and business name tokens match title/meta tags.
-- **Product Definition & UI Copy**: In UI copy and documentation, `NO_WEBSITE_FOUND` is explicitly labeled: *"No independent website discovered through configured sources"*, never presented as absolute proof of non-existence.
+- **Product Definition & UI Copy**: In UI copy and documentation, `NO_WEBSITE_FOUND` is explicitly labeled: _"No independent website discovered through configured sources"_, never presented as absolute proof of non-existence.
 - **Filters**: "No website only" matches `NO_WEBSITE_FOUND` by default, with an optional checkbox: `[ ] Include UNKNOWN website status`.
 - **SSRF Protections**: Resolves DNS via `dns.promises.lookup()`, blocks RFC 1918 subnets, loopback, link-local / cloud metadata (`169.254.169.254`), restricts protocols to `http:` and `https:`, enforces 5s timeout, max 3 redirects, and max 2MB response size limit.
 
 ---
 
 ### 5.5 Redis Caching Architecture & CacheService (`packages/core`)
+
 To maximize throughput and prevent unnecessary outbound network traffic:
+
 - **`CacheService` in `packages/core`**: Implements fail-open Redis caching. If Redis is unavailable or fails, operations continue smoothly without throwing.
 - **Cache Invalidation & Bypass**: Every cached endpoint and service respects `?refresh=true` to force a cache bypass.
 - **Cache Targets & Policies**:
@@ -561,21 +568,23 @@ To maximize throughput and prevent unnecessary outbound network traffic:
 ---
 
 ### 5.7 Deterministic Lead Scoring Matrix & AI Evidence Validation
+
 Scoring is strictly deterministic. The AI model is strictly prohibited from generating numerical scores.
 
-| Criterion | Points | Strict Deterministic Rule |
-|---|:---:|---|
-| **Active Facebook Presence** | 20 | Awarded if `lead.hasActiveFacebook === true` (verified canonical Facebook URL exists). |
-| **No Independent Website** | 30 | Awarded if `lead.websiteStatus === NO_WEBSITE_FOUND`.<br>*If `lead.websiteStatus === UNKNOWN`, awards 10 points.* |
-| **Public Business Phone** | 15 | Awarded if a valid E.164 BD phone (`+8801...`) exists in `LeadContact` with `verificationStatus !== INVALID`. |
-| **Public Business Email** | 15 | Awarded if a valid RFC 5322 email exists in `LeadContact` with `verificationStatus !== INVALID`. |
-| **Product-Related Retail Activity** | 10 | AI returns `hasProductShowcase: boolean`, `productEvidenceSnippet: string?`, `productEvidenceUrl: string?`.<br>**Scorer awards 10 points ONLY if `hasProductShowcase === true` AND `productEvidenceSnippet` is non-empty.** Otherwise 0. |
-| **Online Ordering Evidence** | 10 | AI returns `hasOnlineOrdering: boolean`, `orderingEvidenceSnippet: string?`, `orderingEvidenceUrl: string?`.<br>**Scorer awards 10 points ONLY if `hasOnlineOrdering === true` AND `orderingEvidenceSnippet` is non-empty.** Otherwise 0. |
-| **Total Maximum Score** | **100** | Stored in `LeadScore` record and `Lead.totalScore`. |
+| Criterion                           | Points  | Strict Deterministic Rule                                                                                                                                                                                                                 |
+| ----------------------------------- | :-----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Active Facebook Presence**        |   20    | Awarded if `lead.hasActiveFacebook === true` (verified canonical Facebook URL exists).                                                                                                                                                    |
+| **No Independent Website**          |   30    | Awarded if `lead.websiteStatus === NO_WEBSITE_FOUND`.<br>_If `lead.websiteStatus === UNKNOWN`, awards 10 points._                                                                                                                         |
+| **Public Business Phone**           |   15    | Awarded if a valid E.164 BD phone (`+8801...`) exists in `LeadContact` with `verificationStatus !== INVALID`.                                                                                                                             |
+| **Public Business Email**           |   15    | Awarded if a valid RFC 5322 email exists in `LeadContact` with `verificationStatus !== INVALID`.                                                                                                                                          |
+| **Product-Related Retail Activity** |   10    | AI returns `hasProductShowcase: boolean`, `productEvidenceSnippet: string?`, `productEvidenceUrl: string?`.<br>**Scorer awards 10 points ONLY if `hasProductShowcase === true` AND `productEvidenceSnippet` is non-empty.** Otherwise 0.  |
+| **Online Ordering Evidence**        |   10    | AI returns `hasOnlineOrdering: boolean`, `orderingEvidenceSnippet: string?`, `orderingEvidenceUrl: string?`.<br>**Scorer awards 10 points ONLY if `hasOnlineOrdering === true` AND `orderingEvidenceSnippet` is non-empty.** Otherwise 0. |
+| **Total Maximum Score**             | **100** | Stored in `LeadScore` record and `Lead.totalScore`.                                                                                                                                                                                       |
 
 ---
 
 ## 6. Background Queue & Worker Architecture (BullMQ + Redis)
+
 - **Deterministic Job IDs**:
   - Discovery: `discover:${searchJobId}`
   - Lead Verification: `verify:${leadId}:${timestampMinute}`
@@ -588,6 +597,7 @@ Scoring is strictly deterministic. The AI model is strictly prohibited from gene
 ---
 
 ## 7. Complete REST API Endpoints Specification
+
 - **Auth & Users**:
   - `POST /api/v1/auth/login` (Rate limited: 5 req / 15 min / IP; issues httpOnly, SameSite=lax cookie; `secure` when `NODE_ENV=production`).
   - `POST /api/v1/auth/logout`

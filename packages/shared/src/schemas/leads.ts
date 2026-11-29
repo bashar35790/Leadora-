@@ -45,5 +45,7 @@ export const createLeadNoteSchema = z.object({
 
 export type LeadQueryInput = z.infer<typeof leadQuerySchema>;
 export type UpdateLeadStatusInput = z.infer<typeof updateLeadStatusSchema>;
-export type BulkUpdateLeadStatusInput = z.infer<typeof bulkUpdateLeadStatusSchema>;
+export type BulkUpdateLeadStatusInput = z.infer<
+  typeof bulkUpdateLeadStatusSchema
+>;
 export type CreateLeadNoteInput = z.infer<typeof createLeadNoteSchema>;

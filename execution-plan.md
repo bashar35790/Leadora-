@@ -49,6 +49,7 @@ All code and packages reside directly within the root workspace:
 ## Phase 1: Monorepo Setup, Docker, PostgreSQL, Prisma (packages/db), Core Services & APIs
 
 ### Task 1.1: Initialize Monorepo and Workspace Configuration
+
 - **Target Files**:
   - `package.json`
   - `pnpm-workspace.yaml`
@@ -61,6 +62,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Initialize pnpm workspace and Turborepo configuration for monorepo`
 
 ### Task 1.2: Configure Docker Compose and Comprehensive Environment Template
+
 - **Target Files**:
   - `docker-compose.yml`
   - `.env.example`
@@ -70,6 +72,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add Docker Compose configuration and complete environment template`
 
 ### Task 1.3: Create Shared Domain Types, Enums, Constants, and Vitest Config
+
 - **Target Files**:
   - `packages/shared/package.json`
   - `packages/shared/tsconfig.json`
@@ -84,6 +87,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Define core domain enums and parked domain constants in shared package`
 
 ### Task 1.4: Implement Bangladesh Phone Normalization Utility
+
 - **Target Files**:
   - `packages/shared/src/utils/phone.ts`
   - `packages/shared/src/utils/phone.test.ts`
@@ -92,6 +96,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement Bangladeshi phone validation and E.164 normalization utility`
 
 ### Task 1.5: Implement Unicode NFC Bangla String Normalizer
+
 - **Target Files**:
   - `packages/shared/src/utils/string.ts`
   - `packages/shared/src/utils/string.test.ts`
@@ -100,6 +105,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add Unicode NFC string normalizer supporting English and Bengali scripts`
 
 ### Task 1.6: Define Shared Zod Validation Schemas
+
 - **Target Files**:
   - `packages/shared/src/schemas/auth.ts`
   - `packages/shared/src/schemas/discovery.ts`
@@ -111,6 +117,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add reusable Zod validation schemas for API requests and lead models`
 
 ### Task 1.7: Configure Shared Tooling Configs (ESLint, Prettier, TypeScript)
+
 - **Target Files**:
   - `packages/config/package.json`
   - `packages/config/eslint-preset.js`
@@ -120,6 +127,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Setup shared ESLint and Prettier configurations across packages`
 
 ### Task 1.8: Create Database Package (packages/db) with 15 Prisma Models
+
 - **Target Files**:
   - `packages/db/package.json`
   - `packages/db/tsconfig.json`
@@ -131,6 +139,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Create database package with 15 Prisma models and client export`
 
 ### Task 1.9: Implement Database Seed Script with Production Password Guard
+
 - **Target Files**:
   - `packages/db/prisma/seed.ts`
 - **Responsibility**: Write a database seed script that reads `SEED_ADMIN_EMAIL` (default: `admin@dokanmela.local`) and `SEED_ADMIN_PASSWORD` (default: `change-me-in-production`). **Critical Guard**: If `NODE_ENV=production` and `SEED_ADMIN_PASSWORD === 'change-me-in-production'`, throw an error and abort the seed. Seeds initial `AppSetting` defaults (AI language `bn`, default Sheets config) and 5 realistic Bangladeshi merchant leads with authentic Bangla names and contacts.
@@ -138,6 +147,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement database seed script with production guard and default leads`
 
 ### Task 1.10: Scaffold Express API Server Structure
+
 - **Target Files**:
   - `apps/api/package.json`
   - `apps/api/tsconfig.json`
@@ -149,6 +159,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Scaffold Express API server with configuration and error handling`
 
 ### Task 1.11: Implement JWT Cookie Authentication Middleware (HS256)
+
 - **Target Files**:
   - `apps/api/src/services/auth.service.ts`
   - `apps/api/src/middleware/auth.ts`
@@ -159,6 +170,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement JWT cookie authentication service and route handlers`
 
 ### Task 1.12: Implement CSRF and Origin Verification Middleware
+
 - **Target Files**:
   - `apps/api/src/middleware/csrf.ts`
 - **Responsibility**: Implement CSRF mitigation middleware on all state-mutating requests (`POST`, `PATCH`, `PUT`, `DELETE`). Check that `Origin` / `Referer` headers match allowed hostnames and enforce `application/json` Content-Type to block cross-site form post submissions.
@@ -166,6 +178,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add CSRF protection and origin validation middleware for API requests`
 
 ### Task 1.13: Implement IP-Based Rate Limiting on Login Route
+
 - **Target Files**:
   - `apps/api/src/middleware/rateLimiter.ts`
 - **Responsibility**: Implement rate limiting on `/api/v1/auth/login` using `express-rate-limit` (max 5 failed login attempts per 15 minutes per IP) with clear JSON error response on violation. (Note: In-memory store for MVP; Phase 8 switches to Redis store for multi-instance support).
@@ -173,6 +186,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement IP-based rate limiting on authentication login endpoint`
 
 ### Task 1.14: Implement Admin-Only User Management Endpoints
+
 - **Target Files**:
   - `apps/api/src/controllers/user.controller.ts`
   - `apps/api/src/routes/user.routes.ts`
@@ -181,6 +195,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add administrator user management endpoints with role-based access control`
 
 ### Task 1.15: Create Core Package (packages/core) with Vitest and DedupService
+
 - **Target Files**:
   - `packages/core/package.json`
   - `packages/core/tsconfig.json`
@@ -193,6 +208,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Create core package with Vitest configuration and deduplication service`
 
 ### Task 1.16: Configure Vitest Test Runner and Test Database Setup in apps/api
+
 - **Target Files**:
   - `apps/api/vitest.config.ts`
   - `apps/api/test/setup.ts`
@@ -201,6 +217,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Configure Vitest testing environment and test database runner for API`
 
 ### Task 1.17: Write Integration Tests for Auth and User Management
+
 - **Target Files**:
   - `apps/api/test/auth.test.ts`
   - `apps/api/test/users.test.ts`
@@ -209,6 +226,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add integration tests for authentication flow and user administration`
 
 ### Task 1.18: Implement Leads List and Detail API Endpoints
+
 - **Target Files**:
   - `apps/api/src/controllers/lead.controller.ts`
   - `apps/api/src/routes/lead.routes.ts`
@@ -217,6 +235,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement leads listing and detailed lead profile API endpoints`
 
 ### Task 1.19: Implement Single and Bulk Lead Status Update Endpoints
+
 - **Target Files**:
   - `apps/api/src/controllers/lead-update.controller.ts`
   - `apps/api/src/routes/lead.routes.ts`
@@ -225,6 +244,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement single and bulk lead status update API endpoints`
 
 ### Task 1.20: Implement Lead Notes and Activity History API Endpoints
+
 - **Target Files**:
   - `apps/api/src/controllers/lead-notes.controller.ts`
   - `apps/api/src/controllers/lead-activity.controller.ts`
@@ -234,6 +254,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement lead notes and activity history audit API endpoints`
 
 ### Task 1.21: Implement Analytics Overview API Endpoint
+
 - **Target Files**:
   - `apps/api/src/controllers/analytics.controller.ts`
   - `apps/api/src/routes/analytics.routes.ts`
@@ -242,6 +263,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement analytics overview endpoint with KPI metrics and score distributions`
 
 ### Task 1.22: Implement Settings Status, App Config, and Sheets Test API Endpoints
+
 - **Target Files**:
   - `apps/api/src/controllers/settings.controller.ts`
   - `apps/api/src/routes/settings.routes.ts`
@@ -254,6 +276,7 @@ All code and packages reside directly within the root workspace:
 ## Phase 2: Frontend Dashboard Layout & Lead Management UI (Next.js + shadcn/ui)
 
 ### Task 2.1: Initialize Next.js 15 App Router Frontend
+
 - **Target Files**:
   - `apps/web/package.json`
   - `apps/web/tsconfig.json`
@@ -265,6 +288,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Initialize Next.js application with Tailwind CSS and font configurations`
 
 ### Task 2.2: Setup shadcn/ui Component Library and Theme Tokens
+
 - **Target Files**:
   - `apps/web/components.json`
   - `apps/web/src/components/ui/button.tsx`
@@ -278,6 +302,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Configure shadcn UI component library and styling theme tokens`
 
 ### Task 2.3: Configure Next.js API Proxy Rewrites Using API_PORT
+
 - **Target Files**:
   - `apps/web/next.config.ts`
 - **Responsibility**: Add URL rewrites in `next.config.ts` mapping `/api/:path*` to `http://localhost:${process.env.API_PORT || 5000}/api/:path*`, ensuring seamless cookie forwarding without cross-origin complications.
@@ -285,6 +310,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Configure Next.js API proxy rewrites for same-origin session cookies`
 
 ### Task 2.4: Implement Client API Fetcher and TanStack Query Provider
+
 - **Target Files**:
   - `apps/web/src/lib/api-client.ts`
   - `apps/web/src/providers/query-provider.tsx`
@@ -293,6 +319,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement type-safe API client and TanStack Query provider`
 
 ### Task 2.5: Implement Client Authentication State and Edge Route Guard with jose (HS256)
+
 - **Target Files**:
   - `apps/web/src/middleware.ts`
   - `apps/web/src/hooks/use-auth.ts`
@@ -301,6 +328,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement edge route protection middleware with JWT signature verification`
 
 ### Task 2.6: Build Login View
+
 - **Target Files**:
   - `apps/web/src/app/(auth)/login/page.tsx`
   - `apps/web/src/components/auth/login-form.tsx`
@@ -309,6 +337,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Build dashboard login page with form validation and session feedback`
 
 ### Task 2.7: Build Dashboard Layout Shell with Dark Navy Sidebar
+
 - **Target Files**:
   - `apps/web/src/app/(dashboard)/layout.tsx`
   - `apps/web/src/components/layout/sidebar.tsx`
@@ -319,6 +348,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Build dashboard shell layout with dark navy sidebar and header navigation`
 
 ### Task 2.8: Build Analytics Overview Dashboard Page
+
 - **Target Files**:
   - `apps/web/src/app/(dashboard)/page.tsx`
   - `apps/web/src/components/dashboard/metric-card.tsx`
@@ -329,6 +359,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Build analytics overview page with KPI metrics and Recharts visualizations`
 
 ### Task 2.9: Build Interactive Leads Data Table
+
 - **Target Files**:
   - `apps/web/src/app/(dashboard)/leads/page.tsx`
   - `apps/web/src/components/leads/leads-table.tsx`
@@ -339,6 +370,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Build interactive leads data table with filtering and score sorting`
 
 ### Task 2.10: Implement Bulk Action Toolbar and Bulk Status Update
+
 - **Target Files**:
   - `apps/web/src/components/leads/bulk-action-bar.tsx`
   - `apps/web/src/lib/csv-export.ts`
@@ -347,6 +379,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add bulk selection action bar and bulk status update integration`
 
 ### Task 2.11: Build Lead Details Page with Profile and Score Breakdown
+
 - **Target Files**:
   - `apps/web/src/app/(dashboard)/leads/[id]/page.tsx`
   - `apps/web/src/components/leads/contact-card.tsx`
@@ -357,6 +390,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Build lead details view with contact cards and score breakdown meter`
 
 ### Task 2.12: Implement Lead Notes and Activity History Timeline Components
+
 - **Target Files**:
   - `apps/web/src/components/leads/lead-notes-section.tsx`
   - `apps/web/src/components/leads/activity-timeline.tsx`
@@ -365,6 +399,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add lead notes management and activity audit trail components`
 
 ### Task 2.13: Build Find Leads Page with Real-Time Discovery Progress
+
 - **Target Files**:
   - `apps/web/src/app/(dashboard)/discovery/page.tsx`
   - `apps/web/src/components/discovery/search-form.tsx`
@@ -374,6 +409,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Build lead discovery search page with real-time job progress tracking`
 
 ### Task 2.14: Build Search History Page with Job Retry Functionality
+
 - **Target Files**:
   - `apps/web/src/app/(dashboard)/jobs/page.tsx`
   - `apps/web/src/components/jobs/jobs-table.tsx`
@@ -383,6 +419,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Build search history view with job status tracking and retry action`
 
 ### Task 2.15: Build User Management View for Administrators
+
 - **Target Files**:
   - `apps/web/src/app/(dashboard)/users/page.tsx`
   - `apps/web/src/components/users/create-user-dialog.tsx`
@@ -392,6 +429,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Build user management interface with creation dialog for administrators`
 
 ### Task 2.16: Build Settings Page with API Status, Sheets Config Form, and AI Language
+
 - **Target Files**:
   - `apps/web/src/app/(dashboard)/settings/page.tsx`
   - `apps/web/src/components/settings/api-health-pills.tsx`
@@ -402,6 +440,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Build settings view with API health status and application configuration forms`
 
 ### Task 2.17: Write Frontend Component and Render Tests
+
 - **Target Files**:
   - `apps/web/src/components/leads/__tests__/leads-table.test.tsx`
   - `apps/web/src/components/auth/__tests__/login-form.test.tsx`
@@ -414,6 +453,7 @@ All code and packages reside directly within the root workspace:
 ## Phase 3: Discovery Providers & Ingestion Engine (packages/core)
 
 ### Task 3.1: Define Provider Interfaces in packages/core
+
 - **Target Files**:
   - `packages/core/src/providers/discovery/discovery.interface.ts`
   - `packages/core/src/providers/search/search.interface.ts`
@@ -424,6 +464,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Define provider interfaces for discovery, search, AI, and sheets services`
 
 ### Task 3.2: Implement Generalized Provider Factory Pattern
+
 - **Target Files**:
   - `packages/core/src/providers/provider.factory.ts`
 - **Responsibility**: Implement a generalized provider factory returning real or mock provider instances based on `USE_MOCK_PROVIDERS` and the presence of API keys in environment, covering discovery, search, AI, and sheets providers.
@@ -431,6 +472,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement generalized provider factory pattern with offline mock fallback`
 
 ### Task 3.3: Implement Mock Discovery Provider with Bangladeshi Datasets
+
 - **Target Files**:
   - `packages/core/src/providers/discovery/mock-discovery.provider.ts`
   - `packages/core/src/providers/discovery/mock-data.ts`
@@ -439,6 +481,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement mock discovery provider with realistic Bangladeshi business data`
 
 ### Task 3.4: Implement Google Places API (New) Text Search Provider
+
 - **Target Files**:
   - `packages/core/src/providers/discovery/google-places.provider.ts`
 - **Responsibility**: Implement Google Places (New) client using `https://places.googleapis.com/v1/places:searchText` with strict field masks (`places.id`, `places.displayName`, `places.formattedAddress`, `places.websiteUri`, `places.internationalPhoneNumber`).
@@ -446,6 +489,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement Google Places New API text search provider with field masks`
 
 ### Task 3.5: Implement Place Details and TTL Caching Metadata Tracking
+
 - **Target Files**:
   - `packages/core/src/services/places-cache.service.ts`
 - **Responsibility**: Implement caching metadata tracker that assigns 30-day refresh TTL (`LeadSource.refreshAfter`) to Google Places derived fields, storing Place ID permanently in `LeadSource.externalId`.
@@ -453,6 +497,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add Google Places TTL caching metadata service for policy compliance`
 
 ### Task 3.6: Create docs/compliance and Audit Brave Search Storage Terms
+
 - **Target Files**:
   - `docs/compliance/search-storage-policy.md`
   - `packages/core/src/providers/search/brave-query-builder.ts`
@@ -461,6 +506,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement search query builder and document search API compliance policies`
 
 ### Task 3.7: Implement Brave Search Web Provider
+
 - **Target Files**:
   - `packages/core/src/providers/search/brave-search.provider.ts`
 - **Responsibility**: Implement `BraveSearchProvider` querying the Brave Search API endpoint with rate limiting and error backoff, parsing candidate website and Facebook links from snippets.
@@ -468,6 +514,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement Brave Search provider for finding Facebook and website footprints`
 
 ### Task 3.8: Implement Discovery Ingestion Service in packages/core
+
 - **Target Files**:
   - `packages/core/src/services/discovery-ingestion.service.ts`
 - **Responsibility**: Implement ingestion coordinator that runs discovered business items through `DedupService` cascade, creating `SearchJobLead` relations and tagging `isNew: boolean`.
@@ -475,6 +522,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Connect deduplication service to discovery ingestion pipeline`
 
 ### Task 3.9: Write Unit and Integration Tests for Discovery Pipeline
+
 - **Target Files**:
   - `packages/core/test/discovery-provider.test.ts`
 - **Responsibility**: Write comprehensive mocked tests for Google Places, Brave Search, and ingestion deduplication.
@@ -486,6 +534,7 @@ All code and packages reside directly within the root workspace:
 ## Phase 4: Facebook Discovery, Optional Meta Graph & Safe Website Verification (packages/core)
 
 ### Task 4.1: Implement Facebook URL Canonicalizer and Page Extractor
+
 - **Target Files**:
   - `packages/core/src/utils/facebook-url.ts`
   - `packages/core/src/utils/facebook-url.test.ts`
@@ -494,6 +543,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement Facebook URL canonicalizer and tracking parameter stripper`
 
 ### Task 4.2: Implement Optional Meta Graph API Provider
+
 - **Target Files**:
   - `packages/core/src/providers/facebook/meta-graph.provider.ts`
 - **Responsibility**: Implement optional `MetaGraphProvider` fetching public page name and verification status when access tokens are provided. Gracefully returns unconfigured status when credentials or permissions are missing.
@@ -501,6 +551,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement optional Meta Graph API provider with missing permission fallback`
 
 ### Task 4.3: Implement SSRF Firewall and IP Address Validator
+
 - **Target Files**:
   - `packages/core/src/utils/ssrf-guard.ts`
   - `packages/core/src/utils/ssrf-guard.test.ts`
@@ -509,6 +560,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement SSRF protection utility with DNS resolution and private IP blocking`
 
 ### Task 4.4: Implement Safe HTTP Probe Service
+
 - **Target Files**:
   - `packages/core/src/services/safe-http.service.ts`
 - **Responsibility**: Implement safe HTTP client enforcing 5-second timeout, maximum 3 redirects (each validated against SSRF guard), 2MB stream size cap, and strict `http:`/`https:` protocol restriction.
@@ -516,6 +568,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement safe HTTP probe service with redirect capping and size limits`
 
 ### Task 4.5: Implement Social Media and Marketplace URL Classifier
+
 - **Target Files**:
   - `packages/core/src/services/domain-classifier.service.ts`
 - **Responsibility**: Implement domain classifier identifying social platforms and marketplaces (Facebook, Instagram, TikTok, YouTube, Daraz, Bikroy). Links to these services are cataloged as social profiles and do not qualify as independent websites.
@@ -523,6 +576,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement social media and marketplace domain classifier`
 
 ### Task 4.6: Implement WebsiteCheckerService with Identity and Parked Domain Detection
+
 - **Target Files**:
   - `packages/core/src/services/website-checker.service.ts`
   - `packages/core/src/services/website-checker.service.test.ts`
@@ -534,6 +588,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement website verification service with diagnostic status classification`
 
 ### Task 4.7: Write Unit Tests for Website Verification and SSRF Shield
+
 - **Target Files**:
   - `packages/core/test/website-checker.test.ts`
 - **Responsibility**: Write automated tests covering SSRF blocks, status classification rules, parked domain detection, and evidence recording.
@@ -545,6 +600,7 @@ All code and packages reside directly within the root workspace:
 ## Phase 5: Contact Extraction & Gemini AI Qualification Engine (packages/core)
 
 ### Task 5.1: Implement ContactExtractorService for Public Phone and Email
+
 - **Target Files**:
   - `packages/core/src/services/contact-extractor.service.ts`
 - **Responsibility**: Implement regex-based extraction of public phone numbers and email addresses from public page text, meta descriptions, and Google Places details. Validate emails via RFC 5322 regex and normalize phones to E.164.
@@ -552,6 +608,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement public contact extractor for phone numbers and email addresses`
 
 ### Task 5.2: Implement Contact Verification and Source Attribution Logging
+
 - **Target Files**:
   - `packages/core/src/services/contact-verification.service.ts`
 - **Responsibility**: Ensure every created `LeadContact` record includes a mandatory `sourceUrl`, `extractedAt` timestamp, and `ContactType` enum (`PHONE`, `EMAIL`, `WHATSAPP`, `CONTACT_PAGE`).
@@ -559,6 +616,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add mandatory source attribution and timestamp logging for lead contacts`
 
 ### Task 5.3: Setup @google/genai SDK Wrapper with Dynamic Model Selection
+
 - **Target Files**:
   - `packages/core/src/providers/ai/gemini-client.ts`
 - **Responsibility**: Initialize official `@google/genai` client using `process.env.GEMINI_MODEL` (e.g. `gemini-2.5-flash`), with runtime validation ensuring model name is never hardcoded.
@@ -566,6 +624,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Configure official Google GenAI client with dynamic model environment loading`
 
 ### Task 5.4: Implement Mock AI Qualification Provider
+
 - **Target Files**:
   - `packages/core/src/providers/ai/mock-ai.provider.ts`
 - **Responsibility**: Implement mock AI provider returning realistic structured qualification JSON (Bangla/English sales pitch, product catalog summary, evidence snippets) when `USE_MOCK_PROVIDERS=true`.
@@ -573,6 +632,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement mock AI qualification provider for offline testing and development`
 
 ### Task 5.5: Implement Gemini AI Qualification Service with Structured Output
+
 - **Target Files**:
   - `packages/core/src/services/ai-qualification.service.ts`
 - **Responsibility**: Implement `AiLeadQualificationService` calling Gemini with strict JSON schema enforcement (`responseSchema`). Require `hasProductShowcase: boolean` with `productEvidenceSnippet` and `hasOnlineOrdering: boolean` with `orderingEvidenceSnippet`. Calculate SHA-256 hash of public evidence into `evidenceHash` to skip unchanged re-qualifications. Zero contact hallucination guardrails.
@@ -580,6 +640,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement Gemini AI lead qualification service with structured JSON validation`
 
 ### Task 5.6: Implement Deterministic Lead Scoring Calculator
+
 - **Target Files**:
   - `packages/core/src/services/scoring.service.ts`
   - `packages/core/src/services/scoring.service.test.ts`
@@ -594,6 +655,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement deterministic lead scoring calculator with AI evidence validation`
 
 ### Task 5.7: Implement On-Demand Lead Re-Qualification API Endpoint
+
 - **Target Files**:
   - `apps/api/src/controllers/lead-qualify.controller.ts`
   - `apps/api/src/routes/lead.routes.ts`
@@ -602,6 +664,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add on-demand lead re-qualification endpoint and score recalculation`
 
 ### Task 5.8: Write Unit Tests for Contact Extraction and Scoring
+
 - **Target Files**:
   - `packages/core/test/scoring-calculator.test.ts`
   - `packages/core/test/contact-extractor.test.ts`
@@ -614,6 +677,7 @@ All code and packages reside directly within the root workspace:
 ## Phase 6: BullMQ Background Queue & Worker Daemon
 
 ### Task 6.1: Initialize Worker Daemon and Redis Queue Connections
+
 - **Target Files**:
   - `apps/worker/package.json`
   - `apps/worker/tsconfig.json`
@@ -625,6 +689,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Initialize BullMQ background worker daemon and Redis queue connections`
 
 ### Task 6.2: Implement Deterministic Job ID Generator and JobRun Tracker
+
 - **Target Files**:
   - `apps/worker/src/services/job-run.service.ts`
   - `apps/worker/src/utils/job-id.ts`
@@ -633,6 +698,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement deterministic BullMQ job ID generator and job run tracking`
 
 ### Task 6.3: Implement Discovery Queue Processor
+
 - **Target Files**:
   - `apps/worker/src/processors/discovery.processor.ts`
 - **Responsibility**: Implement discovery processor executing `DiscoveryIngestionService` from `@dokanmela/core`, advancing `SearchJob.stage` through `DISCOVERING` -> `VERIFYING` -> `EXTRACTING` -> `QUALIFYING` -> `DONE`, and recording progress percentages.
@@ -640,6 +706,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement discovery queue processor with progressive stage updates`
 
 ### Task 6.4: Implement Website Verification Queue Processor
+
 - **Target Files**:
   - `apps/worker/src/processors/verification.processor.ts`
 - **Responsibility**: Implement verification processor executing `WebsiteCheckerService` from `@dokanmela/core` to update website status and save probe evidence.
@@ -647,6 +714,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement website verification queue processor and evidence recorder`
 
 ### Task 6.5: Implement Asynchronous Qualification Processor and 202 Endpoint Update
+
 - **Target Files**:
   - `apps/worker/src/processors/qualification.processor.ts`
   - `apps/api/src/controllers/lead-qualify.controller.ts`
@@ -655,6 +723,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement asynchronous qualification queue processor and update endpoint to return 202`
 
 ### Task 6.6: Implement Optional Playwright Headless Browser Inspection Processor
+
 - **Target Files**:
   - `apps/worker/src/processors/browser-inspect.processor.ts`
 - **Responsibility**: Create headless Playwright inspection worker configured to run only when `ENABLE_BROWSER_INSPECTION=true` in a dedicated low-concurrency queue (`browser-inspect-queue`) to verify JavaScript-heavy social landing pages.
@@ -662,6 +731,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add optional Playwright headless browser inspection processor in worker`
 
 ### Task 6.7: Implement Discovery Search Job Creation and Polling API in apps/api
+
 - **Target Files**:
   - `apps/api/src/controllers/discovery.controller.ts`
   - `apps/api/src/routes/discovery.routes.ts`
@@ -670,6 +740,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement discovery job creation and real-time progress polling endpoints`
 
 ### Task 6.8: Implement Failed Search Job Retry API
+
 - **Target Files**:
   - `apps/api/src/controllers/discovery-retry.controller.ts`
 - **Responsibility**: Implement `POST /api/v1/discovery/jobs/:id/retry` allowing authenticated users (`MEMBER` and `ADMIN`) to retry failed search jobs. Creates a new `JobRun` record and enqueues BullMQ retry job.
@@ -677,6 +748,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement search job retry endpoint with new run instance tracking`
 
 ### Task 6.9: Implement Worker Graceful Shutdown Handlers
+
 - **Target Files**:
   - `apps/worker/src/utils/shutdown.ts`
 - **Responsibility**: Implement graceful termination on `SIGINT` and `SIGTERM` signals, pausing queue consumption, allowing active jobs to finish, and closing database and Redis connections.
@@ -684,6 +756,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement graceful shutdown handlers for background worker daemon`
 
 ### Task 6.10: Write Integration Tests for Worker Queue Execution
+
 - **Target Files**:
   - `apps/worker/test/queue-processors.test.ts`
 - **Responsibility**: Write automated tests simulating end-to-end background job dispatch and stage progression with mock providers.
@@ -695,6 +768,7 @@ All code and packages reside directly within the root workspace:
 ## Phase 7: Google Sheets API Integration & CSV Exporter
 
 ### Task 7.1: Implement Streaming CSV Export API with Injection Protection
+
 - **Target Files**:
   - `apps/api/src/controllers/csv-export.controller.ts`
   - `apps/api/src/routes/export.routes.ts`
@@ -703,6 +777,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement streaming CSV export endpoint with formula injection protection`
 
 ### Task 7.2: Implement Google Sheets Service Account Client in packages/core
+
 - **Target Files**:
   - `packages/core/src/providers/sheets/google-sheets.client.ts`
 - **Responsibility**: Implement Google Sheets API v4 client using Service Account credentials from environment variables, initializing authenticated `sheets_v4` client without exposing keys.
@@ -710,6 +785,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement Google Sheets API Service Account authentication client`
 
 ### Task 7.3: Implement Sheet Header Initialization and Row Appender
+
 - **Target Files**:
   - `packages/core/src/services/sheets-export.service.ts`
 - **Responsibility**: Implement export service checking if spreadsheet contains required headers and appending rows matching the 14 exact columns:
@@ -718,6 +794,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement spreadsheet header initialization and idempotent row appending`
 
 ### Task 7.4: Implement Export History Tracking and Duplicate Prevention
+
 - **Target Files**:
   - `packages/core/src/services/export-history.service.ts`
 - **Responsibility**: Log export operations in `ExportHistory` and `ExportLeadItem`. Filter out previously exported leads when requested to prevent duplicate rows in customer spreadsheets.
@@ -725,6 +802,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement export history logging and duplicate export prevention`
 
 ### Task 7.5: Implement Google Sheets Export Endpoints and Worker Queue Processor
+
 - **Target Files**:
   - `apps/api/src/controllers/sheets-export.controller.ts`
   - `apps/api/src/routes/export.routes.ts`
@@ -734,6 +812,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement Google Sheets export endpoints and worker queue processor`
 
 ### Task 7.6: Wire Google Sheets Export to Leads Bulk Action Bar
+
 - **Target Files**:
   - `apps/web/src/components/leads/bulk-action-bar.tsx`
 - **Responsibility**: Add "Export to Google Sheets" action button to the existing bulk action bar, triggering `POST /api/v1/leads/export/sheets` for selected lead IDs with loading feedback and toast notifications. (Wires up to existing Sheets config from Task 2.16 without duplicate components).
@@ -741,6 +820,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Connect Google Sheets export trigger to leads table bulk action bar`
 
 ### Task 7.7: Write Unit and Integration Tests for Export Services
+
 - **Target Files**:
   - `packages/core/test/sheets-export.test.ts`
 - **Responsibility**: Write automated tests for CSV streaming, injection neutralization, and Google Sheets row formatting with mocked Google APIs.
@@ -752,6 +832,7 @@ All code and packages reside directly within the root workspace:
 ## Phase 8: End-to-End Testing, Security Hardening, Redis Caching & Deployment Assets
 
 ### Task 8.1: Write Full End-to-End Pipeline Integration Test
+
 - **Target Files**:
   - `apps/api/test/e2e-pipeline.test.ts`
 - **Responsibility**: Implement comprehensive integration test executing the complete pipeline: create search job -> discover leads -> verify website -> extract contacts -> AI qualify -> score -> export (mocking external Google Sheets network call).
@@ -759,6 +840,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Add end-to-end integration test covering complete lead discovery pipeline`
 
 ### Task 8.2: Implement Security Audit Logging Middleware
+
 - **Target Files**:
   - `apps/api/src/middleware/audit-logger.ts`
 - **Responsibility**: Implement audit logging recording all sensitive actions (lead status change, notes, job retries, user creation, exports) into the `ActivityLog` table with IP address and user ID.
@@ -766,6 +848,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement administrative security audit logging middleware`
 
 ### Task 8.3: Switch Rate Limiting to Redis Store and Enforce Security Headers
+
 - **Target Files**:
   - `apps/api/src/middleware/rateLimiter.ts`
   - `apps/api/src/middleware/security.ts`
@@ -774,6 +857,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Switch API rate limiting to Redis store and configure production security headers`
 
 ### Task 8.4: Implement Redis Caching Layer with Fail-Open CacheService in packages/core
+
 - **Target Files**:
   - `packages/core/src/services/cache.service.ts`
   - `packages/core/src/services/cache.service.test.ts`
@@ -789,6 +873,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Implement fail-open Redis caching layer and integrate into analytics and verification`
 
 ### Task 8.5: Create Production Multi-Stage Dockerfiles
+
 - **Target Files**:
   - `apps/api/Dockerfile`
   - `apps/web/Dockerfile`
@@ -799,6 +884,7 @@ All code and packages reside directly within the root workspace:
 - **Git Commit**: `Create optimized multi-stage Dockerfiles for web, api, and worker services`
 
 ### Task 8.6: Write Comprehensive Production README Documentation
+
 - **Target Files**:
   - `README.md`
   - `docs/architecture.md`
@@ -809,7 +895,9 @@ All code and packages reside directly within the root workspace:
 ---
 
 ## Final Quality Verification Checklist (No Code Commit)
+
 Before considering the implementation complete, run and pass all automated quality gates:
+
 1. `pnpm typecheck` returns exit code 0 across all apps and packages.
 2. `pnpm lint` returns exit code 0 with zero warnings.
 3. `pnpm format:check` returns exit code 0.

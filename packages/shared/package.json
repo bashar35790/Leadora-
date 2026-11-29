@@ -8,13 +8,16 @@
     "build": "tsc -b",
     "clean": "rimraf dist tsconfig.tsbuildinfo",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "eslint src/"
   },
   "dependencies": {
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@dokanmela/config": "workspace:*",
     "@types/node": "^22.10.2",
+    "eslint": "^9.20.1",
     "rimraf": "^6.0.1",
     "typescript": "^5.7.2",
     "vitest": "^3.0.5"

@@ -24,7 +24,9 @@ export function convertBengaliDigitsToAscii(input: string): string {
  *
  * Returns null if the phone number is invalid or cannot be safely verified.
  */
-export function normalizeBdPhone(phone: string | null | undefined): string | null {
+export function normalizeBdPhone(
+  phone: string | null | undefined
+): string | null {
   if (!phone || typeof phone !== 'string') {
     return null;
   }

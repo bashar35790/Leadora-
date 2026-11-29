@@ -39,9 +39,9 @@ describe('Unicode NFC Bangla String Normalizer', () => {
     });
 
     it('should strip special symbols, emojis, and currency markers', () => {
-      expect(normalizeBusinessName('👗 ফ্যাশন ওয়ার্ল্ড ৳500 / $10 #trending')).toBe(
-        'ফ্যাশন ওয়ার্ল্ড 500 10 trending'
-      );
+      expect(
+        normalizeBusinessName('👗 ফ্যাশন ওয়ার্ল্ড ৳500 / $10 #trending')
+      ).toBe('ফ্যাশন ওয়ার্ল্ড 500 10 trending');
     });
 
     it('should handle edge cases, empty strings, and null inputs', () => {
