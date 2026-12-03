@@ -49,12 +49,20 @@ const config: Config = {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
         },
-        navy: {
-          DEFAULT: 'hsl(var(--navy))',
-          foreground: 'hsl(var(--navy-foreground))',
+        surface: {
+          sidebar: 'var(--surface-sidebar)',
+          canvas: 'var(--surface-canvas)',
+          card: 'var(--surface-card)',
+          elevated: 'var(--surface-elevated)',
+        },
+        lime: {
+          brand: '#b8f22e',
+          hover: '#c5f74d',
         },
       },
       borderRadius: {
+        '2xl': '1rem',
+        xl: '0.75rem',
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',

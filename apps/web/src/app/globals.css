@@ -4,35 +4,65 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 47.4% 11.2%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 47.4% 11.2%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 47.4% 11.2%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 47.4% 11.2%;
-    --navy: 222.2 47.4% 11.2%;
-    --navy-foreground: 210 40% 98%;
-    --radius: 0.5rem;
+    --background: 150 6% 6%;
+    --foreground: 210 20% 98%;
+    --card: 150 5% 11%;
+    --card-foreground: 210 20% 98%;
+    --popover: 150 5% 13%;
+    --popover-foreground: 210 20% 98%;
+    --primary: 78 88% 56%;
+    --primary-foreground: 120 6% 5%;
+    --secondary: 150 4% 15%;
+    --secondary-foreground: 210 14% 89%;
+    --muted: 150 4% 15%;
+    --muted-foreground: 150 3% 59%;
+    --accent: 150 4% 18%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 150 4% 17%;
+    --input: 150 4% 18%;
+    --ring: 78 88% 56%;
+
+    --surface-sidebar: #0d0e0d;
+    --surface-canvas: #121413;
+    --surface-card: #1a1c1b;
+    --surface-elevated: #242725;
+    --accent-lime: #b8f22e;
+    --accent-lime-hover: #c5f74d;
+    --chart-lime: #b8f22e;
+    --chart-violet: #7c4dff;
+    --chart-amber: #f59e0b;
+    --chart-sky: #38bdf8;
+    --radius: 0.75rem;
   }
 
   * {
     @apply border-border;
   }
 
+  html {
+    color-scheme: dark;
+  }
+
   body {
-    @apply bg-background text-foreground;
+    background-color: var(--surface-sidebar);
+    color: hsl(var(--foreground));
+  }
+}
+
+@layer utilities {
+  .ai-suggestion-glow {
+    background:
+      radial-gradient(
+        120% 140% at 15% 0%,
+        rgba(184, 242, 46, 0.14) 0%,
+        rgba(26, 28, 27, 0.96) 55%
+      ),
+      #1a1c1b;
+  }
+
+  .upgrade-spotlight-card {
+    background: linear-gradient(145deg, #f8fce8 0%, #ffffff 48%, #eef9c6 100%);
   }
 }

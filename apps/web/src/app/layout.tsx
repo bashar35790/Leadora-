@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import { Inter, Noto_Sans_Bengali } from 'next/font/google';
+import { Noto_Sans_Bengali, Plus_Jakarta_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
 import './globals.css';
 
-const inter = Inter({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-sans',
   display: 'swap',
 });
@@ -17,7 +18,7 @@ const notoSansBengali = Noto_Sans_Bengali({
 });
 
 export const metadata: Metadata = {
-  title: 'DokanMela Lead Finder',
+  title: 'DokanMela | AI Lead Scoring & Discovery Dashboard',
   description:
     'AI-powered B2B lead discovery and qualification dashboard for Bangladeshi SMEs.',
 };
@@ -28,8 +29,11 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${notoSansBengali.variable}`}>
-      <body className="min-h-screen bg-white font-sans text-slate-900 antialiased">
+    <html
+      lang="en"
+      className={`dark ${plusJakartaSans.variable} ${notoSansBengali.variable}`}
+    >
+      <body className="min-h-screen bg-surface-sidebar font-sans text-foreground antialiased selection:bg-primary selection:text-primary-foreground">
         {children}
       </body>
     </html>
