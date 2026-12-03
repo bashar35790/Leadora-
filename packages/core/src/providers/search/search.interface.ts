@@ -5,6 +5,12 @@ export interface WebSearchInput {
   language?: string;
 }
 
+export interface WebSearchCandidateLink {
+  url: string;
+  domain: string;
+  isFacebook: boolean;
+}
+
 export interface WebSearchResultItem {
   title: string;
   url: string;
@@ -12,6 +18,7 @@ export interface WebSearchResultItem {
   snippet?: string | null;
   domain?: string | null;
   isFacebook?: boolean;
+  candidates?: WebSearchCandidateLink[];
 }
 
 export interface WebSearchResult {
