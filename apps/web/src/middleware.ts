@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 export const AUTH_COOKIE_NAME = 'dokanmela_token';
 
 const PROTECTED_PREFIXES = [
+  '/dashboard',
   '/discovery',
   '/leads',
   '/settings',
@@ -77,7 +78,7 @@ export async function middleware(request: NextRequest) {
     }
 
     if (matchesPrefix(pathname, ADMIN_PREFIXES) && session.role !== 'ADMIN') {
-      return NextResponse.redirect(new URL('/', request.url));
+      return NextResponse.redirect(new URL('/dashboard', request.url));
     }
 
     return NextResponse.next();
@@ -86,7 +87,7 @@ export async function middleware(request: NextRequest) {
   if (pathname === '/login' && token) {
     const session = await verifySessionToken(token);
     if (session) {
-      return NextResponse.redirect(new URL('/', request.url));
+      return NextResponse.redirect(new URL('/dashboard', request.url));
     }
   }
 
@@ -96,6 +97,8 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     '/login',
+    '/dashboard',
+    '/dashboard/:path*',
     '/discovery',
     '/discovery/:path*',
     '/leads',

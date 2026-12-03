@@ -22,7 +22,7 @@ export interface NavItem {
 
 export const DASHBOARD_NAV_ITEMS: NavItem[] = [
   {
-    href: '/',
+    href: '/dashboard',
     label: 'Overview',
     icon: LayoutDashboard,
   },
@@ -55,8 +55,8 @@ export const DASHBOARD_NAV_ITEMS: NavItem[] = [
 ];
 
 export function isNavItemActive(pathname: string, href: string): boolean {
-  if (href === '/') {
-    return pathname === '/';
+  if (href === '/dashboard') {
+    return pathname === '/dashboard';
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }

@@ -31,21 +31,24 @@ function buildBreadcrumbs(pathname: string): {
   title: string;
   segments: BreadcrumbSegment[];
 } {
-  if (pathname === '/') {
+  if (pathname === '/dashboard') {
     return {
       title: 'Welcome Back',
-      segments: [{ label: 'Dashboard', href: '/' }, { label: 'Overview' }],
+      segments: [
+        { label: 'Dashboard', href: '/dashboard' },
+        { label: 'Overview' },
+      ],
     };
   }
 
   const matchedNav = DASHBOARD_NAV_ITEMS.find(
-    item => item.href !== '/' && isNavItemActive(pathname, item.href)
+    item => item.href !== '/dashboard' && isNavItemActive(pathname, item.href)
   );
 
   if (!matchedNav) {
     return {
       title: 'Dashboard',
-      segments: [{ label: 'Dashboard', href: '/' }],
+      segments: [{ label: 'Dashboard', href: '/dashboard' }],
     };
   }
 
@@ -54,7 +57,7 @@ function buildBreadcrumbs(pathname: string): {
     return {
       title: matchedNav.label,
       segments: [
-        { label: 'Dashboard', href: '/' },
+        { label: 'Dashboard', href: '/dashboard' },
         { label: matchedNav.label },
       ],
     };
@@ -64,7 +67,7 @@ function buildBreadcrumbs(pathname: string): {
     title:
       matchedNav.href === '/leads' ? 'Lead Profile' : `${matchedNav.label}`,
     segments: [
-      { label: 'Dashboard', href: '/' },
+      { label: 'Dashboard', href: '/dashboard' },
       { label: matchedNav.label, href: matchedNav.href },
       { label: extraPath.length > 12 ? 'Details' : extraPath },
     ],
@@ -161,7 +164,9 @@ export function Header({ onOpenMobileSidebar }: HeaderProps) {
             ))}
           </nav>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
-            {user && pathname === '/' ? `Welcome Back, ${user.name}` : title}
+            {user && pathname === '/dashboard'
+              ? `Welcome Back, ${user.name}`
+              : title}
           </h1>
         </div>
       </div>

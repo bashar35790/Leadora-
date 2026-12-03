@@ -52,7 +52,7 @@ export function Sidebar({
             )}
           >
             <Link
-              href="/"
+              href="/dashboard"
               onClick={onCloseMobile}
               className="flex items-center gap-2.5"
             >

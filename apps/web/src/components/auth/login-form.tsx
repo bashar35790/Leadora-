@@ -15,13 +15,13 @@ import { apiClient, isApiError } from '@/lib/api-client';
 
 function resolveSafeRedirect(nextParam: string | null): string {
   if (!nextParam) {
-    return '/';
+    return '/dashboard';
   }
   // Prevent open redirects by allowing only internal single-slash paths
   if (nextParam.startsWith('/') && !nextParam.startsWith('//')) {
     return nextParam;
   }
-  return '/';
+  return '/dashboard';
 }
 
 export function LoginForm() {
