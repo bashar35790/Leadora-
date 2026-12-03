@@ -10,8 +10,10 @@ import { AlertCircle, ArrowLeft, Loader2, MapPin, Tag } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'sonner';
+import { ActivityTimeline } from '@/components/leads/activity-timeline';
 import { AiQualificationCard } from '@/components/leads/ai-qualification-card';
 import { ContactCard } from '@/components/leads/contact-card';
+import { LeadNotesSection } from '@/components/leads/lead-notes-section';
 import {
   LeadStatusBadge,
   WebsiteStatusBadge,
@@ -187,6 +189,8 @@ export default function LeadDetailsPage() {
 
         <div className="space-y-5 lg:col-span-7">
           <AiQualificationCard aiQualification={lead.aiQualification} />
+          <LeadNotesSection leadId={lead.id} />
+          <ActivityTimeline leadId={lead.id} />
         </div>
       </div>
     </div>
