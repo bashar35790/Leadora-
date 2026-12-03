@@ -1,5 +1,6 @@
 export * from './services/dedup.service.js';
 export * from './services/places-cache.service.js';
+export * from './services/discovery-ingestion.service.js';
 export * from './providers/discovery/discovery.interface.js';
 export * from './providers/discovery/mock-data.js';
 export * from './providers/discovery/mock-discovery.provider.js';
