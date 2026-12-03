@@ -4,6 +4,7 @@ import type { LeadDto } from '@dokanmela/shared';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { BulkActionBar } from '@/components/leads/bulk-action-bar';
 import {
   DEFAULT_LEAD_FILTERS,
   LeadFilterBar,
@@ -40,7 +41,12 @@ export default function LeadsPage() {
   const [limit, setLimit] = useState(25);
   const [sortBy, setSortBy] = useState<LeadSortField>('totalScore');
   const [sortOrder, setSortOrder] = useState<SortDirection>('desc');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedLeadsMap, setSelectedLeadsMap] = useState<
+    Record<string, LeadDto>
+  >({});
+
+  const selectedIds = Object.keys(selectedLeadsMap);
+  const selectedLeads = Object.values(selectedLeadsMap);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -86,7 +92,7 @@ export default function LeadsPage() {
     setFilters(DEFAULT_LEAD_FILTERS);
     setDebouncedSearch('');
     setPage(1);
-    setSelectedIds([]);
+    setSelectedLeadsMap({});
   }
 
   function handleSortChange(field: LeadSortField) {
@@ -102,34 +108,43 @@ export default function LeadsPage() {
   }
 
   function handleToggleSelect(id: string) {
-    setSelectedIds(prev =>
-      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
-    );
+    const matched = leads.find(lead => lead.id === id);
+    setSelectedLeadsMap(prev => {
+      if (id in prev) {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      if (!matched) {
+        return prev;
+      }
+      return { ...prev, [id]: matched };
+    });
   }
 
   function handleToggleSelectAll() {
-    const visibleIds = leads.map(lead => lead.id);
-    if (visibleIds.length === 0) {
+    if (leads.length === 0) {
       return;
     }
 
-    const selectedSet = new Set(selectedIds);
-    const allSelected = visibleIds.every(id => selectedSet.has(id));
-
-    if (allSelected) {
-      const visibleSet = new Set(visibleIds);
-      setSelectedIds(prev => prev.filter(id => !visibleSet.has(id)));
-    } else {
-      const next = new Set(selectedIds);
-      for (const id of visibleIds) {
-        next.add(id);
+    const allSelected = leads.every(lead => lead.id in selectedLeadsMap);
+    setSelectedLeadsMap(prev => {
+      const next = { ...prev };
+      if (allSelected) {
+        for (const lead of leads) {
+          delete next[lead.id];
+        }
+      } else {
+        for (const lead of leads) {
+          next[lead.id] = lead;
+        }
       }
-      setSelectedIds(Array.from(next));
-    }
+      return next;
+    });
   }
 
   return (
-    <div className="space-y-4">
+    <div className={selectedIds.length > 0 ? 'space-y-4 pb-24' : 'space-y-4'}>
       <LeadFilterBar
         filters={filters}
         onChange={handleFiltersChange}
@@ -174,6 +189,12 @@ export default function LeadsPage() {
           setLimit(nextLimit);
           setPage(1);
         }}
+      />
+
+      <BulkActionBar
+        selectedLeads={selectedLeads}
+        selectedIds={selectedIds}
+        onClearSelection={() => setSelectedLeadsMap({})}
       />
     </div>
   );
