@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import { Toaster } from 'sonner';
 import { isApiError } from '@/lib/api-client';
 
 export function makeQueryClient(): QueryClient {
@@ -29,6 +30,17 @@ export function QueryProvider({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => makeQueryClient());
 
   return (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      {children}
+      <Toaster
+        theme="dark"
+        position="top-right"
+        richColors
+        toastOptions={{
+          className:
+            'border border-white/10 bg-surface-card text-foreground shadow-lg',
+        }}
+      />
+    </QueryClientProvider>
   );
 }
