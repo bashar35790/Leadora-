@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Noto_Sans_Bengali, Plus_Jakarta_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { QueryProvider } from '@/providers/query-provider';
 import './globals.css';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -34,7 +35,7 @@ export default function RootLayout({
       className={`dark ${plusJakartaSans.variable} ${notoSansBengali.variable}`}
     >
       <body className="min-h-screen bg-surface-sidebar font-sans text-foreground antialiased selection:bg-primary selection:text-primary-foreground">
-        {children}
+        <QueryProvider>{children}</QueryProvider>
       </body>
     </html>
   );
