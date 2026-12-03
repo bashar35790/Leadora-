@@ -1,8 +1,22 @@
-import { ChevronDown, ChevronsUpDown, Info, Sparkles } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+'use client';
+
+import { LeadStatus, WebsiteStatus, type LeadDto } from '@dokanmela/shared';
+import { useQuery } from '@tanstack/react-query';
+import { AlertCircle, ArrowRight, RefreshCw, Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import {
+  CategoryDonutChart,
+  type CategoryBreakdownDatum,
+} from '@/components/dashboard/category-donut-chart';
+import { MetricCard } from '@/components/dashboard/metric-card';
+import {
+  ScoreDistributionChart,
+  type ScoreBucketDatum,
+} from '@/components/dashboard/score-distribution-chart';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -11,160 +25,192 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { apiClient, isApiError } from '@/lib/api-client';
 
-const SCORE_BUCKETS = [
-  { label: '0-20', value: 44, active: false },
-  { label: '21-40', value: 78, active: false },
-  { label: '41-60', value: 92, active: true },
-  { label: '61-74', value: 64, active: false },
-  { label: '75-89', value: 72, active: false },
-  { label: '90-100', value: 58, active: false },
-];
+interface AnalyticsOverviewResponse {
+  totalLeads: number;
+  noWebsiteLeads: number;
+  verifiedPhones: number;
+  highPotentialLeads: number;
+  highPotentialThreshold: number;
+  scoreDistribution: ScoreBucketDatum[];
+  categoryBreakdown: CategoryBreakdownDatum[];
+}
 
-const SAMPLE_LEADS = [
-  {
-    initials: 'AC',
-    name: 'Aarong Craft Studio',
-    score: 94,
-    source: 'Google Places',
-    lastSeen: '2h ago',
-    nextAction: 'Bangla Pitch Outreach',
-    status: 'HIGH POTENTIAL',
-    variant: 'success' as const,
-  },
-  {
-    initials: 'SB',
-    name: 'স্বপ্ন বুটিক হাউস',
-    score: 82,
-    source: 'Facebook Page',
-    lastSeen: '5h ago',
-    nextAction: 'Verify Phone (+88017...)',
-    status: 'IN PROGRESS',
-    variant: 'warning' as const,
-  },
-  {
-    initials: 'DS',
-    name: 'Dhaka Style Mart',
-    score: 75,
-    source: 'Brave Search',
-    lastSeen: '1d ago',
-    nextAction: 'Export to Google Sheets',
-    status: 'QUALIFIED',
-    variant: 'success' as const,
-  },
-  {
-    initials: 'RG',
-    name: 'Ruposhi Glow Cosmetics',
-    score: 71,
-    source: 'Google Places',
-    lastSeen: '2d ago',
-    nextAction: 'WhatsApp Follow-up',
-    status: 'IN PROGRESS',
-    variant: 'warning' as const,
-  },
-];
+interface TopLeadsResponse {
+  leads: LeadDto[];
+}
+
+function getWebsiteBadge(status: WebsiteStatus): {
+  label: string;
+  variant: BadgeProps['variant'];
+} {
+  switch (status) {
+    case WebsiteStatus.NO_WEBSITE_FOUND:
+      return { label: 'No Website Found', variant: 'success' };
+    case WebsiteStatus.UNKNOWN:
+      return { label: 'Unknown', variant: 'warning' };
+    case WebsiteStatus.HAS_WEBSITE:
+      return { label: 'Has Website', variant: 'secondary' };
+  }
+}
+
+function getLeadStatusBadge(status: LeadStatus): {
+  label: string;
+  variant: BadgeProps['variant'];
+} {
+  switch (status) {
+    case LeadStatus.CONVERTED:
+    case LeadStatus.INTERESTED:
+      return { label: status.replace('_', ' '), variant: 'success' };
+    case LeadStatus.CONTACTED:
+    case LeadStatus.REVIEWED:
+      return { label: status.replace('_', ' '), variant: 'warning' };
+    case LeadStatus.REJECTED:
+    case LeadStatus.NOT_INTERESTED:
+      return { label: status.replace('_', ' '), variant: 'destructive' };
+    default:
+      return { label: status, variant: 'info' };
+  }
+}
+
+function getInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) {
+    return 'LD';
+  }
+  if (words.length === 1) {
+    return words[0].slice(0, 2).toUpperCase();
+  }
+  return `${words[0][0] ?? ''}${words[1][0] ?? ''}`.toUpperCase();
+}
 
 export default function DashboardOverviewPage() {
+  const [refreshRequested, setRefreshRequested] = useState(false);
+
+  const overviewQuery = useQuery<AnalyticsOverviewResponse>({
+    queryKey: ['analytics', 'overview', refreshRequested],
+    queryFn: () =>
+      apiClient.get<AnalyticsOverviewResponse>('/analytics/overview', {
+        query: refreshRequested ? { refresh: 'true' } : undefined,
+      }),
+  });
+
+  const topLeadsQuery = useQuery<TopLeadsResponse>({
+    queryKey: ['leads', 'top-preview'],
+    queryFn: () =>
+      apiClient.get<TopLeadsResponse>('/leads', {
+        query: { limit: 5, sortBy: 'totalScore', sortOrder: 'desc' },
+      }),
+  });
+
+  const data = overviewQuery.data;
+  const totalLeads = data?.totalLeads ?? 0;
+  const noWebsitePct =
+    totalLeads > 0
+      ? Math.round(((data?.noWebsiteLeads ?? 0) / totalLeads) * 100)
+      : 0;
+  const highPotentialPct =
+    totalLeads > 0
+      ? Math.round(((data?.highPotentialLeads ?? 0) / totalLeads) * 100)
+      : 0;
+
+  async function handleRefresh() {
+    setRefreshRequested(true);
+    await Promise.all([overviewQuery.refetch(), topLeadsQuery.refetch()]);
+  }
+
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          Real-time discovery funnel metrics across Bangladeshi SME leads.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void handleRefresh()}
+          disabled={overviewQuery.isFetching}
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${overviewQuery.isFetching ? 'animate-spin' : ''}`}
+          />
+          Refresh Metrics
+        </Button>
+      </div>
+
+      {overviewQuery.isError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#522327] bg-[#381a1c]/70 px-4 py-3 text-xs text-[#fca5a5]"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 text-[#f87171]" />
+            <span>
+              {isApiError(overviewQuery.error)
+                ? overviewQuery.error.message
+                : 'Failed to load analytics overview.'}
+            </span>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void overviewQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
+
       {/* Top KPI Row */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-            <CardTitle className="text-sm font-medium text-[#d4d8d5]">
-              Total Leads
-            </CardTitle>
-            <Info className="h-3.5 w-3.5 text-muted-foreground" />
-          </CardHeader>
-          <CardContent className="flex items-baseline gap-2.5">
-            <span className="text-[26px] font-semibold tabular-nums tracking-tight text-white">
-              1,248
-            </span>
-            <Badge variant="success">+15% vs last month</Badge>
-          </CardContent>
-        </Card>
+        <MetricCard
+          title="Total Leads"
+          value={totalLeads}
+          badgeText="Indexed SMEs"
+          badgeVariant="secondary"
+          tooltip="Total unique businesses indexed after deduplication"
+          isLoading={overviewQuery.isLoading}
+        />
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-            <CardTitle className="text-sm font-medium text-[#d4d8d5]">
-              High Potential Leads
-            </CardTitle>
-            <Info className="h-3.5 w-3.5 text-muted-foreground" />
-          </CardHeader>
-          <CardContent className="flex items-baseline gap-2.5">
-            <span className="text-[26px] font-semibold tabular-nums tracking-tight text-white">
-              382
-            </span>
-            <Badge variant="destructive">-1.2% vs last month</Badge>
-          </CardContent>
-        </Card>
+        <MetricCard
+          title="No Website Found"
+          value={data?.noWebsiteLeads ?? 0}
+          badgeText={`${noWebsitePct}% of total`}
+          badgeVariant="success"
+          tooltip="No independent website discovered through configured sources"
+          isLoading={overviewQuery.isLoading}
+        />
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-            <CardTitle className="text-sm font-medium text-[#d4d8d5]">
-              No Website Found
-            </CardTitle>
-            <Info className="h-3.5 w-3.5 text-muted-foreground" />
-          </CardHeader>
-          <CardContent className="flex items-baseline gap-2.5">
-            <span className="text-[26px] font-semibold tabular-nums tracking-tight text-white">
-              78.4%
-            </span>
-            <Badge variant="success">+26% vs last month</Badge>
-          </CardContent>
-        </Card>
+        <MetricCard
+          title="Verified Phones"
+          value={data?.verifiedPhones ?? 0}
+          badgeText="+880 E.164"
+          badgeVariant="info"
+          tooltip="Verified public Bangladeshi business phone contacts"
+          isLoading={overviewQuery.isLoading}
+        />
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-            <CardTitle className="text-sm font-medium text-[#d4d8d5]">
-              Discovery Jobs Active
-            </CardTitle>
-            <Info className="h-3.5 w-3.5 text-muted-foreground" />
-          </CardHeader>
-          <CardContent className="flex items-baseline gap-2.5">
-            <span className="text-[26px] font-semibold tabular-nums tracking-tight text-white">
-              12
-            </span>
-            <Badge variant="secondary">of 48 total jobs</Badge>
-          </CardContent>
-        </Card>
+        <MetricCard
+          title="High-Potential Leads"
+          value={data?.highPotentialLeads ?? 0}
+          badgeText={`Score >= ${data?.highPotentialThreshold ?? 75} · ${highPotentialPct}%`}
+          badgeVariant={
+            (data?.highPotentialLeads ?? 0) > 0 ? 'success' : 'warning'
+          }
+          tooltip="Leads scoring at or above the qualification threshold"
+          isLoading={overviewQuery.isLoading}
+        />
       </section>
 
       {/* Middle Bento Row */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
-            <CardTitle>Score Distribution</CardTitle>
-            <Button variant="secondary" size="sm" className="gap-1.5">
-              <span>Last Week</span>
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-            </Button>
-          </CardHeader>
-          <CardContent>
-            <div className="flex h-52 items-end justify-between gap-3 rounded-xl border border-white/[0.04] bg-[#151716] px-5 pb-4 pt-8">
-              {SCORE_BUCKETS.map(bucket => (
-                <div
-                  key={bucket.label}
-                  className="flex flex-1 flex-col items-center gap-2.5"
-                >
-                  <div className="flex h-36 w-full items-end justify-center">
-                    <div
-                      style={{ height: `${bucket.value}%` }}
-                      className={
-                        bucket.active
-                          ? 'w-full max-w-[38px] rounded-t-lg bg-primary transition-all'
-                          : 'w-full max-w-[38px] rounded-t-lg bg-[#3f4341] transition-all hover:bg-[#525754]'
-                      }
-                    />
-                  </div>
-                  <span className="text-[11px] font-medium text-muted-foreground">
-                    {bucket.label}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <div className="lg:col-span-7">
+          <ScoreDistributionChart
+            data={data?.scoreDistribution ?? []}
+            isLoading={overviewQuery.isLoading}
+          />
+        </div>
 
         <div className="flex flex-col gap-4 lg:col-span-5">
           <Card className="ai-suggestion-glow border-primary/20">
@@ -172,157 +218,102 @@ export default function DashboardOverviewPage() {
               <div className="space-y-1">
                 <div className="flex items-center gap-1.5 text-sm font-medium text-white">
                   <Sparkles className="h-4 w-4 text-primary" />
-                  <span>AI Qualification Suggestion</span>
+                  <span>Lead Discovery &amp; Pitch Queue</span>
                 </div>
                 <p className="text-xs leading-relaxed text-[#a8aea9]">
-                  84 Dhaka Clothing pages lack an independent storefront. Run
-                  Gemini pitch generation in Bangla.
+                  {data && data.noWebsiteLeads > 0
+                    ? `${data.noWebsiteLeads.toLocaleString()} leads currently have no discovered independent website.`
+                    : 'Run targeted category discovery to populate your SME pipeline.'}
                 </p>
               </div>
-              <Button size="sm" className="shrink-0">
-                Qualify Batch
+              <Button asChild size="sm" className="shrink-0">
+                <Link href="/discovery">Find Leads</Link>
               </Button>
             </CardContent>
           </Card>
 
-          <Card className="flex-1">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-              <div className="flex items-center gap-2">
-                <CardTitle>Source Performance Overview</CardTitle>
-                <Info className="h-3.5 w-3.5 text-muted-foreground" />
-              </div>
-            </CardHeader>
-            <CardContent className="flex items-center justify-between gap-6">
-              <div className="relative flex h-28 w-28 shrink-0 items-center justify-center rounded-full border-[10px] border-[#7c4dff] border-r-[#f59e0b] border-t-primary">
-                <div className="text-center">
-                  <div className="text-base font-semibold tabular-nums text-white">
-                    1,248
-                  </div>
-                  <div className="text-[10px] text-muted-foreground">
-                    Total Leads
-                  </div>
-                </div>
-              </div>
-              <div className="flex-1 space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-[#d4d8d5]">
-                    <span className="h-2 w-2 rounded-full bg-primary" />
-                    Google Places
-                  </span>
-                  <span className="tabular-nums text-muted-foreground">
-                    424 · 34%
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-[#d4d8d5]">
-                    <span className="h-2 w-2 rounded-full bg-[#7c4dff]" />
-                    Facebook Pages
-                  </span>
-                  <span className="tabular-nums text-muted-foreground">
-                    374 · 30%
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-[#d4d8d5]">
-                    <span className="h-2 w-2 rounded-full bg-[#f59e0b]" />
-                    Brave Search
-                  </span>
-                  <span className="tabular-nums text-muted-foreground">
-                    287 · 23%
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-[#d4d8d5]">
-                    <span className="h-2 w-2 rounded-full bg-[#38bdf8]" />
-                    Verified Phone
-                  </span>
-                  <span className="tabular-nums text-muted-foreground">
-                    163 · 13%
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <CategoryDonutChart
+            data={data?.categoryBreakdown ?? []}
+            totalLeads={totalLeads}
+            isLoading={overviewQuery.isLoading}
+          />
         </div>
       </section>
 
-      {/* Bottom Table Card */}
+      {/* Top High-Potential Leads Preview */}
       <Card>
-        <CardHeader className="flex flex-col gap-3 space-y-0 pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle>Potential Leads Table</CardTitle>
-          <div className="flex items-center gap-2.5">
-            <Input
-              placeholder="Filter merchant or city..."
-              className="h-8 w-52 text-xs"
-            />
-            <Button variant="secondary" size="sm" className="gap-1.5">
-              <span>Last Week</span>
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-            </Button>
-          </div>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+          <CardTitle>Top Potential Leads</CardTitle>
+          <Button asChild variant="secondary" size="sm">
+            <Link href="/leads">
+              View All Leads
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </Button>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>
-                  <span className="inline-flex items-center gap-1.5">
-                    Name <ChevronsUpDown className="h-3 w-3" />
-                  </span>
-                </TableHead>
-                <TableHead>
-                  <span className="inline-flex items-center gap-1.5">
-                    Score <ChevronsUpDown className="h-3 w-3" />
-                  </span>
-                </TableHead>
-                <TableHead>
-                  <span className="inline-flex items-center gap-1.5">
-                    Source <ChevronsUpDown className="h-3 w-3" />
-                  </span>
-                </TableHead>
-                <TableHead>
-                  <span className="inline-flex items-center gap-1.5">
-                    Last Checked <ChevronsUpDown className="h-3 w-3" />
-                  </span>
-                </TableHead>
-                <TableHead>
-                  <span className="inline-flex items-center gap-1.5">
-                    Next Action <ChevronsUpDown className="h-3 w-3" />
-                  </span>
-                </TableHead>
-                <TableHead className="text-right">Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {SAMPLE_LEADS.map(lead => (
-                <TableRow key={lead.name}>
-                  <TableCell>
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-elevated text-[11px] font-semibold text-white">
-                        {lead.initials}
-                      </div>
-                      <span className="font-medium text-white">
-                        {lead.name}
-                      </span>
-                    </div>
-                  </TableCell>
-                  <TableCell className="font-semibold tabular-nums">
-                    {lead.score}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {lead.source}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {lead.lastSeen}
-                  </TableCell>
-                  <TableCell>{lead.nextAction}</TableCell>
-                  <TableCell className="text-right">
-                    <Badge variant={lead.variant}>{lead.status}</Badge>
-                  </TableCell>
+          {topLeadsQuery.isLoading ? (
+            <div className="h-36 w-full animate-pulse rounded-xl bg-[#151716]" />
+          ) : (topLeadsQuery.data?.leads.length ?? 0) === 0 ? (
+            <div className="flex h-32 items-center justify-center rounded-xl border border-white/[0.04] bg-[#151716] text-xs text-muted-foreground">
+              No leads discovered yet. Start a discovery search to populate this
+              table.
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Business Name</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead>City</TableHead>
+                  <TableHead>Website Status</TableHead>
+                  <TableHead>Score</TableHead>
+                  <TableHead className="text-right">Lead Status</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {topLeadsQuery.data?.leads.map(lead => {
+                  const webBadge = getWebsiteBadge(lead.websiteStatus);
+                  const statusBadge = getLeadStatusBadge(lead.status);
+
+                  return (
+                    <TableRow key={lead.id}>
+                      <TableCell>
+                        <Link
+                          href={`/leads/${lead.id}`}
+                          className="flex items-center gap-2.5 font-medium text-white hover:text-primary"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-elevated text-[11px] font-semibold text-white">
+                            {getInitials(lead.businessName)}
+                          </span>
+                          <span>{lead.businessName}</span>
+                        </Link>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {lead.category}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {lead.city || lead.location}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={webBadge.variant}>
+                          {webBadge.label}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="font-semibold tabular-nums">
+                        {lead.totalScore}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Badge variant={statusBadge.variant}>
+                          {statusBadge.label}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
     </div>
