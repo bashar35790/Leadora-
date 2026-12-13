@@ -159,7 +159,7 @@ const NON_ACTIONABLE_LOCAL_PARTS: ReadonlySet<string> = new Set([
 ]);
 
 const PHONE_CANDIDATE_PATTERN =
-  /(?<![\d০-৯])(?:\+|00)?(?:880|0)?[\s().-]*[1-9১-৯](?:[\s().-]*[\d০-৯]){9}(?![\d০-৯])/g;
+  /(?<![\d০-৯])(?:\+|[0০]{2})?(?:[8৮]{2}[0০]|[0০])?[\s().-]*[1-9১-৯](?:[\s().-]*[\d০-৯]){9}(?![\d০-৯])/g;
 
 const TEL_LINK_PATTERN = /\btel:([+0-9()\s.\-০-৯]{6,30})/gi;
 
