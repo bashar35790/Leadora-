@@ -23,4 +23,5 @@ export * from './providers/ai/ai.interface.js';
 export * from './providers/ai/gemini-client.js';
 export * from './providers/ai/mock-ai.provider.js';
 export * from './providers/sheets/sheets.interface.js';
+export * from './providers/sheets/google-sheets.client.js';
 export * from './providers/provider.factory.js';
