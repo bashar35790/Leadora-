@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@dokanmela/db": "workspace:*",
-    "@dokanmela/shared": "workspace:*"
+    "@dokanmela/shared": "workspace:*",
+    "@google/genai": "^3.9.0"
   },
   "devDependencies": {
     "@dokanmela/config": "workspace:*",

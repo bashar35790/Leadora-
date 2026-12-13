@@ -17,5 +17,6 @@ export * from './providers/search/brave-query-builder.js';
 export * from './providers/search/brave-search.provider.js';
 export * from './providers/facebook/meta-graph.provider.js';
 export * from './providers/ai/ai.interface.js';
+export * from './providers/ai/gemini-client.js';
 export * from './providers/sheets/sheets.interface.js';
 export * from './providers/provider.factory.js';
