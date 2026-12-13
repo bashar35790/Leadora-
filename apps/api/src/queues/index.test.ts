@@ -1,0 +1,135 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  add: vi.fn(
+    async (_name: string, _data: unknown, opts: { jobId: string }) => ({
+      id: opts.jobId,
+    })
+  ),
+  close: vi.fn(async () => undefined),
+  instances: [] as Array<{
+    name: string;
+    options: unknown;
+  }>,
+}));
+
+vi.mock('bullmq', () => ({
+  Queue: class MockQueue {
+    public name: string;
+    public options: unknown;
+    public add = mocks.add;
+    public close = mocks.close;
+
+    constructor(name: string, options: unknown) {
+      this.name = name;
+      this.options = options;
+      mocks.instances.push({ name, options });
+    }
+  },
+}));
+
+vi.mock('../config/env.js', () => ({
+  env: {
+    REDIS_URL: 'redis://queue.test:6380',
+  },
+}));
+
+import {
+  API_QUEUES,
+  closeApiQueues,
+  enqueueQualificationJob,
+  parseRedisConnectionOptions,
+} from './index.js';
+
+const LEAD_ID = 'c1111111-1111-4111-8111-111111111111';
+
+describe('API queue publisher', () => {
+  beforeEach(async () => {
+    await closeApiQueues();
+    vi.clearAllMocks();
+    mocks.instances.length = 0;
+  });
+
+  it('parses Redis URLs for BullMQ connections', () => {
+    expect(parseRedisConnectionOptions('redis://localhost:6379')).toMatchObject(
+      {
+        host: 'localhost',
+        port: 6379,
+        maxRetriesPerRequest: null,
+        enableReadyCheck: false,
+      }
+    );
+
+    expect(
+      parseRedisConnectionOptions('rediss://default:s3cr3t@redis.test:6380/2')
+    ).toMatchObject({
+      host: 'redis.test',
+      port: 6380,
+      username: 'default',
+      password: 's3cr3t',
+      db: 2,
+      tls: {},
+    });
+  });
+
+  it('enqueues a qualification job with a BullMQ-safe deterministic ID', async () => {
+    const result = await enqueueQualificationJob({
+      leadId: LEAD_ID,
+      outreachLanguage: 'en',
+      force: true,
+      requestedBy: 'member-1',
+    });
+
+    expect(result).toEqual({
+      jobId: `qualify-${LEAD_ID}`,
+      status: 'QUEUED',
+    });
+
+    expect(mocks.instances).toHaveLength(1);
+    expect(mocks.instances[0].name).toBe(API_QUEUES.QUALIFICATION);
+    expect(mocks.add).toHaveBeenCalledWith(
+      'qualify-lead',
+      {
+        leadId: LEAD_ID,
+        outreachLanguage: 'en',
+        force: true,
+        requestedBy: 'member-1',
+      },
+      expect.objectContaining({
+        jobId: `qualify-${LEAD_ID}`,
+        removeOnComplete: true,
+        removeOnFail: true,
+      })
+    );
+  });
+
+  it('normalises omitted options to null for the worker payload', async () => {
+    await enqueueQualificationJob({ leadId: LEAD_ID });
+
+    expect(mocks.add).toHaveBeenCalledWith(
+      'qualify-lead',
+      {
+        leadId: LEAD_ID,
+        outreachLanguage: undefined,
+        force: undefined,
+        requestedBy: null,
+      },
+      expect.any(Object)
+    );
+  });
+
+  it('rejects a missing lead ID', async () => {
+    await expect(enqueueQualificationJob({ leadId: '   ' })).rejects.toThrow(
+      /leadId is required/i
+    );
+    expect(mocks.add).not.toHaveBeenCalled();
+  });
+
+  it('closes the publisher connection once', async () => {
+    await enqueueQualificationJob({ leadId: LEAD_ID });
+    await closeApiQueues();
+    await closeApiQueues();
+
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+  });
+});
