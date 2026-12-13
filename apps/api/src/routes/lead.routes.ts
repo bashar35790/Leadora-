@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import type { Router as ExpressRouter } from 'express';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { Role } from '@dokanmela/shared';
 import { getLead, listLeads } from '../controllers/lead.controller.js';
+import { qualifyLead } from '../controllers/lead-qualify.controller.js';
 import {
   bulkUpdateLeadStatus,
   updateLeadStatus,
@@ -21,5 +23,10 @@ leadRouter.patch('/bulk', bulkUpdateLeadStatus);
 leadRouter.get('/:id/notes', listLeadNotes);
 leadRouter.post('/:id/notes', createLeadNote);
 leadRouter.get('/:id/activity', listLeadActivity);
+leadRouter.post(
+  '/:id/qualify',
+  requireRole(Role.MEMBER, Role.ADMIN),
+  qualifyLead
+);
 leadRouter.patch('/:id', updateLeadStatus);
 leadRouter.get('/:id', getLead);

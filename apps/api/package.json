@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@dokanmela/core": "workspace:*",
     "@dokanmela/db": "workspace:*",
     "@dokanmela/shared": "workspace:*",
     "bcryptjs": "^3.0.3",

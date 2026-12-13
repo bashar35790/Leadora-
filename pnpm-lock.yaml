@@ -26,6 +26,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@dokanmela/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@dokanmela/db':
         specifier: workspace:*
         version: link:../../packages/db
