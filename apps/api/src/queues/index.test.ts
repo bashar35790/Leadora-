@@ -158,6 +158,30 @@ describe('API queue publisher', () => {
     );
   });
 
+  it('supports retry run numbering in deterministic and BullMQ discovery IDs', async () => {
+    const result = await enqueueDiscoveryJob({
+      searchJobId: SEARCH_JOB_ID,
+      runNumber: 2,
+    });
+
+    expect(result).toEqual({
+      jobId: `discover-${SEARCH_JOB_ID}-run-2`,
+      deterministicJobId: `discover:${SEARCH_JOB_ID}:run-2`,
+      status: 'QUEUED',
+    });
+
+    expect(mocks.add).toHaveBeenCalledWith(
+      'discover-businesses',
+      {
+        searchJobId: SEARCH_JOB_ID,
+        bullmqJobId: `discover:${SEARCH_JOB_ID}:run-2`,
+      },
+      expect.objectContaining({
+        jobId: `discover-${SEARCH_JOB_ID}-run-2`,
+      })
+    );
+  });
+
   it('rejects a missing search job ID', async () => {
     await expect(enqueueDiscoveryJob({ searchJobId: '  ' })).rejects.toThrow(
       /searchJobId is required/i

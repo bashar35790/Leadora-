@@ -7,6 +7,7 @@ import {
   getDiscoverySearchJob,
   listDiscoverySearchJobs,
 } from '../controllers/discovery.controller.js';
+import { retryDiscoverySearchJob } from '../controllers/discovery-retry.controller.js';
 
 export const discoveryRouter: ExpressRouter = Router();
 
@@ -16,3 +17,4 @@ discoveryRouter.use(requireRole(Role.MEMBER, Role.ADMIN));
 discoveryRouter.post('/search', createDiscoverySearchJob);
 discoveryRouter.get('/jobs', listDiscoverySearchJobs);
 discoveryRouter.get('/jobs/:id', getDiscoverySearchJob);
+discoveryRouter.post('/jobs/:id/retry', retryDiscoverySearchJob);

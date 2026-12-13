@@ -31,8 +31,10 @@ export interface QualificationJobPayload {
 
 export interface DiscoveryJobPayload {
   searchJobId: string;
-  /** Domain-level deterministic ID (`discover:${searchJobId}`). */
+  /** Domain-level deterministic ID (`discover:${searchJobId}` or `:run-${n}`). */
   bullmqJobId?: string;
+  /** Optional retry run sequence (`>= 2` generates `discover:${id}:run-${n}`). */
+  runNumber?: number;
 }
 
 export interface EnqueuedJob {
@@ -62,11 +64,24 @@ export function buildQualificationBullMqJobId(leadId: string): string {
 }
 
 /** Domain-level deterministic ID persisted on `JobRun.bullmqJobId`. */
-export function buildDiscoveryDeterministicJobId(searchJobId: string): string {
+export function buildDiscoveryDeterministicJobId(
+  searchJobId: string,
+  runNumber?: number
+): string {
   const id = searchJobId.trim();
   if (!id) {
     throw new Error('searchJobId is required to enqueue a discovery job');
   }
+
+  if (runNumber !== undefined) {
+    if (!Number.isInteger(runNumber) || runNumber < 1) {
+      throw new Error('runNumber must be a positive integer');
+    }
+    if (runNumber > 1) {
+      return `discover:${id}:run-${runNumber}`;
+    }
+  }
+
   return `discover:${id}`;
 }
 
@@ -74,8 +89,14 @@ export function buildDiscoveryDeterministicJobId(searchJobId: string): string {
  * BullMQ Redis key for a discovery job. The domain ID contains `:`, which
  * BullMQ v5 rejects for custom `jobId`s, so it is swapped for `-`.
  */
-export function buildDiscoveryBullMqJobId(searchJobId: string): string {
-  return buildDiscoveryDeterministicJobId(searchJobId).replace(/:/g, '-');
+export function buildDiscoveryBullMqJobId(
+  searchJobId: string,
+  runNumber?: number
+): string {
+  return buildDiscoveryDeterministicJobId(searchJobId, runNumber).replace(
+    /:/g,
+    '-'
+  );
 }
 
 export function parseRedisConnectionOptions(
@@ -168,8 +189,10 @@ export async function enqueueDiscoveryJob(
     throw new Error('searchJobId is required to enqueue a discovery job');
   }
 
-  const deterministicJobId = buildDiscoveryDeterministicJobId(searchJobId);
-  const jobId = buildDiscoveryBullMqJobId(searchJobId);
+  const deterministicJobId =
+    payload.bullmqJobId?.trim() ||
+    buildDiscoveryDeterministicJobId(searchJobId, payload.runNumber);
+  const jobId = deterministicJobId.replace(/:/g, '-');
   const job = await getDiscoveryQueue().add(
     'discover-businesses',
     {
