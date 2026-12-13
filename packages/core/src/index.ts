@@ -9,6 +9,7 @@ export * from './services/contact-verification.service.js';
 export * from './services/ai-qualification.service.js';
 export * from './services/qualification-context.service.js';
 export * from './services/scoring.service.js';
+export * from './services/sheets-export.service.js';
 export * from './utils/facebook-url.js';
 export * from './utils/ssrf-guard.js';
 export * from './providers/discovery/discovery.interface.js';

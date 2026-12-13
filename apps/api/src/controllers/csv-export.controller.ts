@@ -1,8 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import {
-  ContactType,
-  VerificationStatus,
+  LEAD_EXPORT_HEADERS,
+  mapLeadToExportRow,
+} from '@dokanmela/core';
+import {
   prisma,
   type Lead,
   type LeadContact,
@@ -17,22 +19,7 @@ import {
 
 export const CSV_STREAM_BATCH_SIZE = 200;
 
-export const CSV_EXPORT_HEADERS = [
-  'Business Name',
-  'Category',
-  'Location',
-  'Facebook URL',
-  'Website URL',
-  'Website Status',
-  'Phone',
-  'Email',
-  'WhatsApp',
-  'Lead Score',
-  'Lead Status',
-  'Source URL',
-  'Contact Verification',
-  'Date Collected',
-] as const;
+export const CSV_EXPORT_HEADERS = LEAD_EXPORT_HEADERS;
 
 const FORMULA_INJECTION_PREFIX = /^[=+\-@\t\r]/;
 
@@ -92,87 +79,8 @@ export function formatCsvRow(cells: readonly unknown[]): string {
   return cells.map(sanitizeCsvCell).join(',');
 }
 
-function selectPreferredContact(
-  contacts: readonly LeadContact[],
-  type: ContactType
-): string | null {
-  const candidates = contacts.filter(
-    contact =>
-      contact.type === type &&
-      contact.verificationStatus !== VerificationStatus.INVALID
-  );
-
-  if (candidates.length === 0) {
-    return null;
-  }
-
-  const verified = candidates.find(
-    contact => contact.verificationStatus === VerificationStatus.VERIFIED
-  );
-  return (verified ?? candidates[0]).value;
-}
-
-function resolveContactVerificationSummary(
-  contacts: readonly LeadContact[]
-): string {
-  if (
-    contacts.some(
-      contact => contact.verificationStatus === VerificationStatus.VERIFIED
-    )
-  ) {
-    return VerificationStatus.VERIFIED;
-  }
-
-  if (
-    contacts.some(
-      contact => contact.verificationStatus === VerificationStatus.UNVERIFIED
-    )
-  ) {
-    return VerificationStatus.UNVERIFIED;
-  }
-
-  if (
-    contacts.some(
-      contact => contact.verificationStatus === VerificationStatus.INVALID
-    )
-  ) {
-    return VerificationStatus.INVALID;
-  }
-
-  return VerificationStatus.NOT_FOUND;
-}
-
 export function mapLeadToCsvRow(lead: CsvExportLeadRecord): unknown[] {
-  const phone =
-    selectPreferredContact(lead.contacts, ContactType.PHONE) ??
-    lead.normalizedPhone ??
-    '';
-  const email = selectPreferredContact(lead.contacts, ContactType.EMAIL) ?? '';
-  const whatsapp =
-    selectPreferredContact(lead.contacts, ContactType.WHATSAPP) ?? '';
-  const sourceUrl =
-    lead.sources.find(source => Boolean(source.sourceUrl?.trim()))?.sourceUrl ??
-    lead.facebookUrl ??
-    lead.websiteUrl ??
-    '';
-  const contactVerification = resolveContactVerificationSummary(lead.contacts);
-
-  return [
-    lead.businessName,
-    lead.category,
-    lead.location,
-    lead.facebookUrl ?? '',
-    lead.websiteUrl ?? '',
-    lead.websiteStatus,
-    phone,
-    email,
-    whatsapp,
-    lead.totalScore,
-    lead.status,
-    sourceUrl,
-    contactVerification,
-    lead.createdAt.toISOString(),
-  ];
+  return mapLeadToExportRow(lead);
 }
 
 function setCsvResponseHeaders(res: Response, now = new Date()): void {
