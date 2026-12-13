@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   Role,
   LeadStatus,
@@ -421,11 +423,46 @@ export async function runSeed(): Promise<void> {
   console.log('--- Seed Completed Successfully ---');
 }
 
+function loadRootEnvForCli(): void {
+  const rootEnvPath = path.resolve(process.cwd(), '../../.env');
+  if (!fs.existsSync(rootEnvPath)) {
+    return;
+  }
+
+  for (const rawLine of fs.readFileSync(rootEnvPath, 'utf8').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) {
+      continue;
+    }
+
+    const eqIndex = line.indexOf('=');
+    if (eqIndex <= 0) {
+      continue;
+    }
+
+    const key = line.slice(0, eqIndex).trim();
+    if (!key || process.env[key] !== undefined) {
+      continue;
+    }
+
+    let value = line.slice(eqIndex + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+
+    process.env[key] = value;
+  }
+}
+
 // Execute when invoked directly
 if (
   process.argv[1]?.endsWith('seed.ts') ||
   process.argv[1]?.endsWith('seed.js')
 ) {
+  loadRootEnvForCli();
   runSeed()
     .catch((error: unknown) => {
       console.error('Seed execution error:', error);
