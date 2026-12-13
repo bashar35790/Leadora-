@@ -5,6 +5,7 @@ export * from './services/safe-http.service.js';
 export * from './services/domain-classifier.service.js';
 export * from './services/website-checker.service.js';
 export * from './services/contact-extractor.service.js';
+export * from './services/contact-verification.service.js';
 export * from './utils/facebook-url.js';
 export * from './utils/ssrf-guard.js';
 export * from './providers/discovery/discovery.interface.js';
