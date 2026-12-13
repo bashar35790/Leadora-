@@ -11,6 +11,10 @@ import {
   type DiscoveryProcessorDependencies,
 } from './processors/discovery.processor.js';
 import {
+  createVerificationWorker,
+  type VerificationProcessorDependencies,
+} from './processors/verification.processor.js';
+import {
   closeWorkerQueues,
   createWorkerQueues,
   type WorkerQueueRegistry,
@@ -21,6 +25,10 @@ export interface WorkerDaemonOptions {
   discovery?: DiscoveryProcessorDependencies;
   /** Number of concurrent discovery jobs; defaults to 2. */
   discoveryConcurrency?: number;
+  /** Optional dependency overrides for the verification processor. */
+  verification?: VerificationProcessorDependencies;
+  /** Number of concurrent website probes; defaults to 4. */
+  verificationConcurrency?: number;
 }
 
 export interface WorkerDaemonRuntime {
@@ -46,7 +54,12 @@ export async function startWorkerDaemon(
     options.discovery ?? {},
     options.discoveryConcurrency ?? 2
   );
-  const workers: readonly Worker[] = [discoveryWorker];
+  const verificationWorker = createVerificationWorker(
+    queueConnection,
+    options.verification ?? {},
+    options.verificationConcurrency ?? 4
+  );
+  const workers: readonly Worker[] = [discoveryWorker, verificationWorker];
 
   console.log('[DokanMela Worker] Connected to Redis successfully');
   console.log(

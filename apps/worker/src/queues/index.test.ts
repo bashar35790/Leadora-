@@ -167,11 +167,14 @@ describe('Worker Redis configuration and BullMQ queue setup', () => {
     expect(runtime.queues.all).toHaveLength(5);
     expect(runtime.workers.map(worker => worker.name)).toEqual([
       WORKER_QUEUES.DISCOVERY,
+      WORKER_QUEUES.VERIFICATION,
     ]);
-    expect(mocks.workerInstances).toHaveLength(1);
+    expect(mocks.workerInstances).toHaveLength(2);
 
     await runtime.shutdown();
-    expect(mocks.workerInstances[0].close).toHaveBeenCalledTimes(1);
+    for (const instance of mocks.workerInstances) {
+      expect(instance.close).toHaveBeenCalledTimes(1);
+    }
     expect(mocks.quit).toHaveBeenCalledTimes(1);
   });
 });
