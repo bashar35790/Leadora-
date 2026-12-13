@@ -6,6 +6,11 @@ const mocks = vi.hoisted(() => ({
     options: unknown;
     close: ReturnType<typeof vi.fn>;
   }>,
+  workerInstances: [] as Array<{
+    name: string;
+    options: unknown;
+    close: ReturnType<typeof vi.fn>;
+  }>,
   ping: vi.fn(async () => 'PONG'),
   quit: vi.fn(async () => 'OK'),
   on: vi.fn(),
@@ -21,6 +26,21 @@ vi.mock('bullmq', () => ({
       this.name = name;
       this.options = options;
       mocks.queueInstances.push({
+        name,
+        options,
+        close: this.close,
+      });
+    }
+  },
+  Worker: class MockWorker {
+    public name: string;
+    public options: unknown;
+    public close = vi.fn(async () => undefined);
+
+    constructor(name: string, _processor: unknown, options: unknown) {
+      this.name = name;
+      this.options = options;
+      mocks.workerInstances.push({
         name,
         options,
         close: this.close,
@@ -53,6 +73,7 @@ import { startWorkerDaemon } from '../index.js';
 describe('Worker Redis configuration and BullMQ queue setup', () => {
   beforeEach(() => {
     mocks.queueInstances.length = 0;
+    mocks.workerInstances.length = 0;
     vi.clearAllMocks();
   });
 
@@ -132,13 +153,25 @@ describe('Worker Redis configuration and BullMQ queue setup', () => {
     }
   });
 
-  it('verifies Redis connectivity and initializes queues on daemon startup', async () => {
-    const runtime = await startWorkerDaemon();
+  it('verifies Redis connectivity, initializes queues, and starts the discovery worker', async () => {
+    const runtime = await startWorkerDaemon({
+      discovery: {
+        env: {
+          GEMINI_MODEL: 'gemini-2.5-flash',
+          USE_MOCK_PROVIDERS: 'true',
+        },
+      },
+    });
 
     expect(mocks.ping).toHaveBeenCalledTimes(1);
     expect(runtime.queues.all).toHaveLength(5);
+    expect(runtime.workers.map(worker => worker.name)).toEqual([
+      WORKER_QUEUES.DISCOVERY,
+    ]);
+    expect(mocks.workerInstances).toHaveLength(1);
 
     await runtime.shutdown();
+    expect(mocks.workerInstances[0].close).toHaveBeenCalledTimes(1);
     expect(mocks.quit).toHaveBeenCalledTimes(1);
   });
 });

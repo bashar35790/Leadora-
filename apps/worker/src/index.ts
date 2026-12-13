@@ -1,4 +1,4 @@
-import type { ConnectionOptions } from 'bullmq';
+import type { ConnectionOptions, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import {
   createRedisConnection,
@@ -7,18 +7,32 @@ import {
   workerEnv,
 } from './config/redis.js';
 import {
+  createDiscoveryWorker,
+  type DiscoveryProcessorDependencies,
+} from './processors/discovery.processor.js';
+import {
   closeWorkerQueues,
   createWorkerQueues,
   type WorkerQueueRegistry,
 } from './queues/index.js';
 
+export interface WorkerDaemonOptions {
+  /** Optional dependency overrides for the discovery processor (tests, DI). */
+  discovery?: DiscoveryProcessorDependencies;
+  /** Number of concurrent discovery jobs; defaults to 2. */
+  discoveryConcurrency?: number;
+}
+
 export interface WorkerDaemonRuntime {
   redis: Redis;
   queues: WorkerQueueRegistry;
+  workers: readonly Worker[];
   shutdown: () => Promise<void>;
 }
 
-export async function startWorkerDaemon(): Promise<WorkerDaemonRuntime> {
+export async function startWorkerDaemon(
+  options: WorkerDaemonOptions = {}
+): Promise<WorkerDaemonRuntime> {
   const redis = createRedisConnection(workerEnv.REDIS_URL);
   await verifyRedisConnection(redis);
 
@@ -27,9 +41,19 @@ export async function startWorkerDaemon(): Promise<WorkerDaemonRuntime> {
   ) as ConnectionOptions;
   const queues = createWorkerQueues(queueConnection);
 
+  const discoveryWorker = createDiscoveryWorker(
+    queueConnection,
+    options.discovery ?? {},
+    options.discoveryConcurrency ?? 2
+  );
+  const workers: readonly Worker[] = [discoveryWorker];
+
   console.log('[DokanMela Worker] Connected to Redis successfully');
   console.log(
     `[DokanMela Worker] Queues initialized: ${queues.all.map(q => q.name).join(', ')}`
+  );
+  console.log(
+    `[DokanMela Worker] Workers started: ${workers.map(worker => worker.name).join(', ')}`
   );
   console.log(
     `[DokanMela Worker] Browser inspection enabled: ${workerEnv.ENABLE_BROWSER_INSPECTION}`
@@ -41,6 +65,8 @@ export async function startWorkerDaemon(): Promise<WorkerDaemonRuntime> {
       return;
     }
     closing = true;
+    // Closing a BullMQ worker stops consumption and waits for active jobs.
+    await Promise.all(workers.map(worker => worker.close()));
     await closeWorkerQueues(queues);
     await redis.quit();
   };
@@ -48,6 +74,7 @@ export async function startWorkerDaemon(): Promise<WorkerDaemonRuntime> {
   return {
     redis,
     queues,
+    workers,
     shutdown,
   };
 }
