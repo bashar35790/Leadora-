@@ -161,6 +161,7 @@ describe('Worker Redis configuration and BullMQ queue setup', () => {
           USE_MOCK_PROVIDERS: 'true',
         },
       },
+      enableBrowserInspection: false,
     });
 
     expect(mocks.ping).toHaveBeenCalledTimes(1);
@@ -177,5 +178,32 @@ describe('Worker Redis configuration and BullMQ queue setup', () => {
       expect(instance.close).toHaveBeenCalledTimes(1);
     }
     expect(mocks.quit).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the Playwright inspection worker only when the flag is enabled', async () => {
+    const runtime = await startWorkerDaemon({
+      discovery: {
+        env: {
+          GEMINI_MODEL: 'gemini-2.5-flash',
+          USE_MOCK_PROVIDERS: 'true',
+        },
+      },
+      enableBrowserInspection: true,
+      browserInspectConcurrency: 2,
+    });
+
+    expect(runtime.workers.map(worker => worker.name)).toEqual([
+      WORKER_QUEUES.DISCOVERY,
+      WORKER_QUEUES.VERIFICATION,
+      WORKER_QUEUES.QUALIFICATION,
+      WORKER_QUEUES.BROWSER_INSPECT,
+    ]);
+
+    const browserWorker = mocks.workerInstances.find(
+      instance => instance.name === WORKER_QUEUES.BROWSER_INSPECT
+    );
+    expect(browserWorker?.options).toMatchObject({ concurrency: 2 });
+
+    await runtime.shutdown();
   });
 });

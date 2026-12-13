@@ -19,6 +19,10 @@ import {
   type QualificationProcessorDependencies,
 } from './processors/qualification.processor.js';
 import {
+  createBrowserInspectWorker,
+  type BrowserInspectProcessorDependencies,
+} from './processors/browser-inspect.processor.js';
+import {
   closeWorkerQueues,
   createWorkerQueues,
   type WorkerQueueRegistry,
@@ -37,6 +41,15 @@ export interface WorkerDaemonOptions {
   qualification?: QualificationProcessorDependencies;
   /** Number of concurrent AI qualification jobs; defaults to 2. */
   qualificationConcurrency?: number;
+  /** Optional dependency overrides for the browser inspection processor. */
+  browserInspect?: BrowserInspectProcessorDependencies;
+  /** Number of concurrent headless browsers; defaults to 1. */
+  browserInspectConcurrency?: number;
+  /**
+   * Starts the optional Playwright worker. Defaults to the
+   * `ENABLE_BROWSER_INSPECTION` environment flag.
+   */
+  enableBrowserInspection?: boolean;
 }
 
 export interface WorkerDaemonRuntime {
@@ -72,10 +85,22 @@ export async function startWorkerDaemon(
     options.qualification ?? {},
     options.qualificationConcurrency ?? 2
   );
+  const browserInspectionEnabled =
+    options.enableBrowserInspection ?? workerEnv.ENABLE_BROWSER_INSPECTION;
+  // Playwright is optional: the worker is only registered when the flag is on,
+  // so a lean deployment never pays for Chromium or the extra event loop.
+  const browserInspectWorker = browserInspectionEnabled
+    ? createBrowserInspectWorker(
+        queueConnection,
+        options.browserInspect ?? {},
+        options.browserInspectConcurrency ?? 1
+      )
+    : null;
   const workers: readonly Worker[] = [
     discoveryWorker,
     verificationWorker,
     qualificationWorker,
+    ...(browserInspectWorker ? [browserInspectWorker] : []),
   ];
 
   console.log('[DokanMela Worker] Connected to Redis successfully');
@@ -86,7 +111,7 @@ export async function startWorkerDaemon(
     `[DokanMela Worker] Workers started: ${workers.map(worker => worker.name).join(', ')}`
   );
   console.log(
-    `[DokanMela Worker] Browser inspection enabled: ${workerEnv.ENABLE_BROWSER_INSPECTION}`
+    `[DokanMela Worker] Browser inspection enabled: ${browserInspectionEnabled}`
   );
 
   let closing = false;
