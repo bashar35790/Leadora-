@@ -7,6 +7,7 @@ export * from './services/website-checker.service.js';
 export * from './services/contact-extractor.service.js';
 export * from './services/contact-verification.service.js';
 export * from './services/ai-qualification.service.js';
+export * from './services/qualification-context.service.js';
 export * from './services/scoring.service.js';
 export * from './utils/facebook-url.js';
 export * from './utils/ssrf-guard.js';
