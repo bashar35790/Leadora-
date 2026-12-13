@@ -15,6 +15,10 @@ import {
   type VerificationProcessorDependencies,
 } from './processors/verification.processor.js';
 import {
+  createQualificationWorker,
+  type QualificationProcessorDependencies,
+} from './processors/qualification.processor.js';
+import {
   closeWorkerQueues,
   createWorkerQueues,
   type WorkerQueueRegistry,
@@ -29,6 +33,10 @@ export interface WorkerDaemonOptions {
   verification?: VerificationProcessorDependencies;
   /** Number of concurrent website probes; defaults to 4. */
   verificationConcurrency?: number;
+  /** Optional dependency overrides for the qualification processor. */
+  qualification?: QualificationProcessorDependencies;
+  /** Number of concurrent AI qualification jobs; defaults to 2. */
+  qualificationConcurrency?: number;
 }
 
 export interface WorkerDaemonRuntime {
@@ -59,7 +67,16 @@ export async function startWorkerDaemon(
     options.verification ?? {},
     options.verificationConcurrency ?? 4
   );
-  const workers: readonly Worker[] = [discoveryWorker, verificationWorker];
+  const qualificationWorker = createQualificationWorker(
+    queueConnection,
+    options.qualification ?? {},
+    options.qualificationConcurrency ?? 2
+  );
+  const workers: readonly Worker[] = [
+    discoveryWorker,
+    verificationWorker,
+    qualificationWorker,
+  ];
 
   console.log('[DokanMela Worker] Connected to Redis successfully');
   console.log(
