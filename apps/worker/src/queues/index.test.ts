@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   workerInstances: [] as Array<{
     name: string;
     options: unknown;
+    pause: ReturnType<typeof vi.fn>;
     close: ReturnType<typeof vi.fn>;
   }>,
   ping: vi.fn(async () => 'PONG'),
@@ -35,6 +36,7 @@ vi.mock('bullmq', () => ({
   Worker: class MockWorker {
     public name: string;
     public options: unknown;
+    public pause = vi.fn(async () => undefined);
     public close = vi.fn(async () => undefined);
 
     constructor(name: string, _processor: unknown, options: unknown) {
@@ -43,6 +45,7 @@ vi.mock('bullmq', () => ({
       mocks.workerInstances.push({
         name,
         options,
+        pause: this.pause,
         close: this.close,
       });
     }
@@ -175,6 +178,7 @@ describe('Worker Redis configuration and BullMQ queue setup', () => {
 
     await runtime.shutdown();
     for (const instance of mocks.workerInstances) {
+      expect(instance.pause).toHaveBeenCalledWith(true);
       expect(instance.close).toHaveBeenCalledTimes(1);
     }
     expect(mocks.quit).toHaveBeenCalledTimes(1);

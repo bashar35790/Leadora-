@@ -1,11 +1,17 @@
 import type { ConnectionOptions, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
+import { prisma as defaultPrisma } from '@dokanmela/db';
 import {
   createRedisConnection,
   parseRedisConnectionOptions,
   verifyRedisConnection,
   workerEnv,
 } from './config/redis.js';
+import {
+  createGracefulShutdown,
+  registerShutdownHandlers,
+  type DisconnectableDatabase,
+} from './utils/shutdown.js';
 import {
   createDiscoveryWorker,
   type DiscoveryProcessorDependencies,
@@ -23,7 +29,6 @@ import {
   type BrowserInspectProcessorDependencies,
 } from './processors/browser-inspect.processor.js';
 import {
-  closeWorkerQueues,
   createWorkerQueues,
   type WorkerQueueRegistry,
 } from './queues/index.js';
@@ -50,13 +55,17 @@ export interface WorkerDaemonOptions {
    * `ENABLE_BROWSER_INSPECTION` environment flag.
    */
   enableBrowserInspection?: boolean;
+  /** Optional database client override used for graceful disconnect. */
+  database?: DisconnectableDatabase;
+  /** Shutdown drain timeout in milliseconds; defaults to 30000. */
+  shutdownTimeoutMs?: number;
 }
 
 export interface WorkerDaemonRuntime {
   redis: Redis;
   queues: WorkerQueueRegistry;
   workers: readonly Worker[];
-  shutdown: () => Promise<void>;
+  shutdown: (signal?: string) => Promise<void>;
 }
 
 export async function startWorkerDaemon(
@@ -114,17 +123,13 @@ export async function startWorkerDaemon(
     `[DokanMela Worker] Browser inspection enabled: ${browserInspectionEnabled}`
   );
 
-  let closing = false;
-  const shutdown = async () => {
-    if (closing) {
-      return;
-    }
-    closing = true;
-    // Closing a BullMQ worker stops consumption and waits for active jobs.
-    await Promise.all(workers.map(worker => worker.close()));
-    await closeWorkerQueues(queues);
-    await redis.quit();
-  };
+  const shutdown = createGracefulShutdown({
+    workers,
+    queues,
+    redis,
+    database: options.database ?? defaultPrisma,
+    timeoutMs: options.shutdownTimeoutMs,
+  });
 
   return {
     redis,
@@ -144,15 +149,7 @@ function isDirectEntrypoint(): boolean {
 if (isDirectEntrypoint()) {
   startWorkerDaemon()
     .then(runtime => {
-      const handleSignal = (signal: string) => {
-        console.log(
-          `[DokanMela Worker] Received ${signal}, closing worker connections...`
-        );
-        void runtime.shutdown().finally(() => process.exit(0));
-      };
-
-      process.once('SIGINT', () => handleSignal('SIGINT'));
-      process.once('SIGTERM', () => handleSignal('SIGTERM'));
+      registerShutdownHandlers(runtime.shutdown);
     })
     .catch(error => {
       console.error('[DokanMela Worker] Failed to start:', error);
