@@ -36,12 +36,15 @@ vi.mock('../config/env.js', () => ({
 
 import {
   API_QUEUES,
+  buildDiscoveryDeterministicJobId,
   closeApiQueues,
+  enqueueDiscoveryJob,
   enqueueQualificationJob,
   parseRedisConnectionOptions,
 } from './index.js';
 
 const LEAD_ID = 'c1111111-1111-4111-8111-111111111111';
+const SEARCH_JOB_ID = 'a1111111-1111-4111-8111-111111111111';
 
 describe('API queue publisher', () => {
   beforeEach(async () => {
@@ -125,11 +128,49 @@ describe('API queue publisher', () => {
     expect(mocks.add).not.toHaveBeenCalled();
   });
 
-  it('closes the publisher connection once', async () => {
+  it('enqueues a discovery job with deterministic domain and Redis IDs', async () => {
+    const result = await enqueueDiscoveryJob({ searchJobId: SEARCH_JOB_ID });
+
+    expect(result).toEqual({
+      jobId: `discover-${SEARCH_JOB_ID}`,
+      deterministicJobId: `discover:${SEARCH_JOB_ID}`,
+      status: 'QUEUED',
+    });
+
+    expect(mocks.instances).toHaveLength(1);
+    expect(mocks.instances[0].name).toBe(API_QUEUES.DISCOVERY);
+    expect(mocks.add).toHaveBeenCalledWith(
+      'discover-businesses',
+      {
+        searchJobId: SEARCH_JOB_ID,
+        bullmqJobId: `discover:${SEARCH_JOB_ID}`,
+      },
+      expect.objectContaining({
+        // BullMQ rejects `:` inside custom job IDs, so the Redis key is
+        // colon-free while `JobRun.bullmqJobId` keeps the domain format.
+        jobId: `discover-${SEARCH_JOB_ID}`,
+        removeOnComplete: true,
+        removeOnFail: true,
+      })
+    );
+    expect(buildDiscoveryDeterministicJobId(SEARCH_JOB_ID)).toBe(
+      `discover:${SEARCH_JOB_ID}`
+    );
+  });
+
+  it('rejects a missing search job ID', async () => {
+    await expect(enqueueDiscoveryJob({ searchJobId: '  ' })).rejects.toThrow(
+      /searchJobId is required/i
+    );
+    expect(mocks.add).not.toHaveBeenCalled();
+  });
+
+  it('closes every publisher connection once', async () => {
     await enqueueQualificationJob({ leadId: LEAD_ID });
+    await enqueueDiscoveryJob({ searchJobId: SEARCH_JOB_ID });
     await closeApiQueues();
     await closeApiQueues();
 
-    expect(mocks.close).toHaveBeenCalledTimes(1);
+    expect(mocks.close).toHaveBeenCalledTimes(2);
   });
 });

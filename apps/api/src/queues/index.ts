@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 
 /** Queue names shared with the worker daemon. */
 export const API_QUEUES = {
+  DISCOVERY: 'discovery-queue',
   QUALIFICATION: 'qualification-queue',
 } as const;
 
@@ -28,9 +29,23 @@ export interface QualificationJobPayload {
   requestedBy?: string | null;
 }
 
+export interface DiscoveryJobPayload {
+  searchJobId: string;
+  /** Domain-level deterministic ID (`discover:${searchJobId}`). */
+  bullmqJobId?: string;
+}
+
 export interface EnqueuedJob {
   jobId: string;
   status: 'QUEUED';
+}
+
+export interface EnqueuedDiscoveryJob extends EnqueuedJob {
+  /**
+   * Domain-level deterministic ID stored on `JobRun.bullmqJobId`. BullMQ
+   * itself uses a colon-free variant of this value as the Redis key.
+   */
+  deterministicJobId: string;
 }
 
 /**
@@ -44,6 +59,23 @@ export function buildQualificationBullMqJobId(leadId: string): string {
     throw new Error('leadId is required to enqueue a qualification job');
   }
   return `qualify-${id}`;
+}
+
+/** Domain-level deterministic ID persisted on `JobRun.bullmqJobId`. */
+export function buildDiscoveryDeterministicJobId(searchJobId: string): string {
+  const id = searchJobId.trim();
+  if (!id) {
+    throw new Error('searchJobId is required to enqueue a discovery job');
+  }
+  return `discover:${id}`;
+}
+
+/**
+ * BullMQ Redis key for a discovery job. The domain ID contains `:`, which
+ * BullMQ v5 rejects for custom `jobId`s, so it is swapped for `-`.
+ */
+export function buildDiscoveryBullMqJobId(searchJobId: string): string {
+  return buildDiscoveryDeterministicJobId(searchJobId).replace(/:/g, '-');
 }
 
 export function parseRedisConnectionOptions(
@@ -93,6 +125,7 @@ export function parseRedisConnectionOptions(
 }
 
 let qualificationQueue: Queue<QualificationJobPayload> | null = null;
+let discoveryQueue: Queue<DiscoveryJobPayload> | null = null;
 
 function getQualificationQueue(): Queue<QualificationJobPayload> {
   if (!qualificationQueue) {
@@ -106,6 +139,56 @@ function getQualificationQueue(): Queue<QualificationJobPayload> {
   }
 
   return qualificationQueue;
+}
+
+function getDiscoveryQueue(): Queue<DiscoveryJobPayload> {
+  if (!discoveryQueue) {
+    discoveryQueue = new Queue<DiscoveryJobPayload>(API_QUEUES.DISCOVERY, {
+      connection: parseRedisConnectionOptions() as ConnectionOptions,
+      defaultJobOptions: DEFAULT_JOB_OPTIONS,
+    });
+  }
+
+  return discoveryQueue;
+}
+
+/**
+ * Enqueues a discovery pipeline run for a persisted `SearchJob`.
+ *
+ * `SearchJob` is always created before this call so the worker can load the
+ * criteria. The deterministic ID prevents duplicate pipeline runs for the same
+ * search job from concurrent requests.
+ */
+export async function enqueueDiscoveryJob(
+  payload: DiscoveryJobPayload
+): Promise<EnqueuedDiscoveryJob> {
+  const searchJobId = payload.searchJobId?.trim();
+
+  if (!searchJobId) {
+    throw new Error('searchJobId is required to enqueue a discovery job');
+  }
+
+  const deterministicJobId = buildDiscoveryDeterministicJobId(searchJobId);
+  const jobId = buildDiscoveryBullMqJobId(searchJobId);
+  const job = await getDiscoveryQueue().add(
+    'discover-businesses',
+    {
+      searchJobId,
+      bullmqJobId: deterministicJobId,
+    },
+    {
+      jobId,
+      // The search job keeps the durable record; Redis only holds live work.
+      removeOnComplete: true,
+      removeOnFail: true,
+    }
+  );
+
+  return {
+    jobId: job.id ?? jobId,
+    deterministicJobId,
+    status: 'QUEUED',
+  };
 }
 
 /**
@@ -148,12 +231,9 @@ export async function enqueueQualificationJob(
   };
 }
 
-/** Closes the API-side publisher connection (used during graceful shutdown). */
+/** Closes the API-side publisher connections (used during graceful shutdown). */
 export async function closeApiQueues(): Promise<void> {
-  if (!qualificationQueue) {
-    return;
-  }
-
-  await qualificationQueue.close();
+  await Promise.all([qualificationQueue?.close(), discoveryQueue?.close()]);
   qualificationQueue = null;
+  discoveryQueue = null;
 }
