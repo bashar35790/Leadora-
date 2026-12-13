@@ -7,6 +7,7 @@ import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.routes.js';
 import { userRouter } from './routes/user.routes.js';
+import { exportRouter } from './routes/export.routes.js';
 import { leadRouter } from './routes/lead.routes.js';
 import { analyticsRouter } from './routes/analytics.routes.js';
 import { settingsRouter } from './routes/settings.routes.js';
@@ -47,6 +48,7 @@ export function createApp(): Express {
   // API v1 Routes
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/users', userRouter);
+  app.use('/api/v1/leads/export', exportRouter);
   app.use('/api/v1/leads', leadRouter);
   app.use('/api/v1/discovery', discoveryRouter);
   app.use('/api/v1/analytics', analyticsRouter);
