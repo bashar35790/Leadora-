@@ -15,6 +15,7 @@ import {
   type SafeHttpProbeOptions,
   type SafeHttpProbeResult,
 } from './safe-http.service.js';
+import { cacheService, CACHE_KEYS, CACHE_TTL, type CachedWebsiteCheck } from './cache.service.js';
 
 export const MAX_EVIDENCE_SNIPPET_LENGTH = 280;
 
@@ -111,6 +112,8 @@ export interface WebsiteCheckInput {
   candidateUrls?: readonly (string | null | undefined)[];
   /** Deterministic timestamp for the check; defaults to now. */
   now?: Date;
+  /** Bypass cache and force fresh check. */
+  refresh?: boolean;
 }
 
 export interface WebsiteCandidateCheck {
@@ -404,6 +407,31 @@ export class WebsiteCheckerService {
     const checkedAt = input.now ?? new Date();
     const candidates = this.collectCandidates(input);
 
+    // Only cache when there's a single primary candidate URL
+    const primaryCandidate = candidates[0];
+    const shouldCache = candidates.length === 1 && primaryCandidate !== undefined && !input.refresh;
+
+    if (shouldCache) {
+      const cacheKey = CACHE_KEYS.websiteCheck(
+        this.classifier.classify(primaryCandidate).domain ?? 'unknown'
+      );
+
+      const cached = await cacheService.get<CachedWebsiteCheck>(cacheKey);
+      if (cached) {
+        return {
+          businessName,
+          status: cached.status as WebsiteStatus,
+          reason: cached.reason as WebsiteCheckReason,
+          websiteUrl: cached.websiteUrl,
+          normalizedDomain: cached.normalizedDomain,
+          checkedAt: new Date(cached.checkedAt),
+          evidenceSnippet: cached.evidenceSnippet,
+          evidenceUrl: cached.evidenceUrl,
+          candidates: [],
+        };
+      }
+    }
+
     if (candidates.length === 0) {
       return {
         businessName,
@@ -427,7 +455,27 @@ export class WebsiteCheckerService {
       );
     }
 
-    return this.aggregate(businessName, evidence, checkedAt);
+    const result = this.aggregate(businessName, evidence, checkedAt);
+
+    // Cache the result for future requests
+    if (shouldCache && result.normalizedDomain) {
+      const cacheKey = CACHE_KEYS.websiteCheck(result.normalizedDomain);
+      await cacheService.set(
+        cacheKey,
+        {
+          status: result.status,
+          websiteUrl: result.websiteUrl,
+          normalizedDomain: result.normalizedDomain,
+          checkedAt: result.checkedAt.toISOString(),
+          evidenceUrl: result.evidenceUrl,
+          evidenceSnippet: result.evidenceSnippet,
+          reason: result.reason,
+        },
+        CACHE_TTL.WEBSITE_CHECK
+      );
+    }
+
+    return result;
   }
 
   private collectCandidates(input: WebsiteCheckInput): string[] {

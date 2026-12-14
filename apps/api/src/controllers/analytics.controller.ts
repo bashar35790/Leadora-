@@ -5,6 +5,7 @@ import {
   VerificationStatus,
   WebsiteStatus,
 } from '@dokanmela/shared';
+import { cacheService, CACHE_KEYS, CACHE_TTL, type CachedAnalyticsOverview } from '@dokanmela/core';
 
 const SCORE_BUCKETS = [
   { bucket: '0-24', min: 0, max: 24 },
@@ -15,61 +16,114 @@ const SCORE_BUCKETS = [
 
 const HIGH_POTENTIAL_SCORE = 75;
 
+async function computeAnalyticsOverview(): Promise<CachedAnalyticsOverview> {
+  const [scores, noWebsiteLeads, verifiedPhones, categoryGroups] =
+    await Promise.all([
+      prisma.lead.findMany({ select: { totalScore: true } }),
+      prisma.lead.count({
+        where: { websiteStatus: WebsiteStatus.NO_WEBSITE_FOUND },
+      }),
+      prisma.leadContact.count({
+        where: {
+          type: ContactType.PHONE,
+          verificationStatus: VerificationStatus.VERIFIED,
+        },
+      }),
+      prisma.lead.groupBy({
+        by: ['category'],
+        _count: { _all: true },
+      }),
+    ]);
+
+  const totalLeads = scores.length;
+  const highPotentialLeads = scores.filter(
+    lead => lead.totalScore >= HIGH_POTENTIAL_SCORE
+  ).length;
+
+  const scoreDistribution = SCORE_BUCKETS.map(bucket => ({
+    ...bucket,
+    count: scores.filter(
+      lead => lead.totalScore >= bucket.min && lead.totalScore <= bucket.max
+    ).length,
+  }));
+
+  const categoryBreakdown = categoryGroups
+    .map(group => ({
+      category: group.category,
+      count: group._count._all,
+    }))
+    .sort(
+      (a, b) => b.count - a.count || a.category.localeCompare(b.category)
+    );
+
+  return {
+    totalLeads,
+    noWebsiteCount: noWebsiteLeads,
+    verifiedPhoneCount: verifiedPhones,
+    highPotentialCount: highPotentialLeads,
+    scoreDistribution: Object.fromEntries(
+      scoreDistribution.map(b => [b.bucket, b.count])
+    ),
+    categoryBreakdown: Object.fromEntries(
+      categoryBreakdown.map(c => [c.category, c.count])
+    ),
+    generatedAt: new Date().toISOString(),
+  };
+}
+
 export async function getAnalyticsOverview(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
-    const [scores, noWebsiteLeads, verifiedPhones, categoryGroups] =
-      await Promise.all([
-        prisma.lead.findMany({ select: { totalScore: true } }),
-        prisma.lead.count({
-          where: { websiteStatus: WebsiteStatus.NO_WEBSITE_FOUND },
-        }),
-        prisma.leadContact.count({
-          where: {
-            type: ContactType.PHONE,
-            verificationStatus: VerificationStatus.VERIFIED,
+    const refresh = req.query.refresh === 'true';
+    const cacheKey = CACHE_KEYS.analyticsOverview();
+
+    if (!refresh) {
+      const cached = await cacheService.get<CachedAnalyticsOverview>(cacheKey);
+      if (cached) {
+        res.status(200).json({
+          success: true,
+          data: {
+            totalLeads: cached.totalLeads,
+            noWebsiteLeads: cached.noWebsiteCount,
+            verifiedPhones: cached.verifiedPhoneCount,
+            highPotentialLeads: cached.highPotentialCount,
+            highPotentialThreshold: HIGH_POTENTIAL_SCORE,
+            scoreDistribution: Object.entries(cached.scoreDistribution).map(([bucket, count]) => ({
+              bucket,
+              count,
+            })),
+            categoryBreakdown: Object.entries(cached.categoryBreakdown).map(([category, count]) => ({
+              category,
+              count,
+            })),
           },
-        }),
-        prisma.lead.groupBy({
-          by: ['category'],
-          _count: { _all: true },
-        }),
-      ]);
+        });
+        return;
+      }
+    }
 
-    const totalLeads = scores.length;
-    const highPotentialLeads = scores.filter(
-      lead => lead.totalScore >= HIGH_POTENTIAL_SCORE
-    ).length;
-
-    const scoreDistribution = SCORE_BUCKETS.map(bucket => ({
-      ...bucket,
-      count: scores.filter(
-        lead => lead.totalScore >= bucket.min && lead.totalScore <= bucket.max
-      ).length,
-    }));
-
-    const categoryBreakdown = categoryGroups
-      .map(group => ({
-        category: group.category,
-        count: group._count._all,
-      }))
-      .sort(
-        (a, b) => b.count - a.count || a.category.localeCompare(b.category)
-      );
+    const overview = await computeAnalyticsOverview();
+    await cacheService.set(cacheKey, overview, CACHE_TTL.ANALYTICS_OVERVIEW);
 
     res.status(200).json({
       success: true,
       data: {
-        totalLeads,
-        noWebsiteLeads,
-        verifiedPhones,
-        highPotentialLeads,
+        totalLeads: overview.totalLeads,
+        noWebsiteLeads: overview.noWebsiteCount,
+        verifiedPhones: overview.verifiedPhoneCount,
+        highPotentialLeads: overview.highPotentialCount,
         highPotentialThreshold: HIGH_POTENTIAL_SCORE,
-        scoreDistribution,
-        categoryBreakdown,
+        scoreDistribution: Object.entries(overview.scoreDistribution).map(([bucket, count]) => ({
+          bucket,
+          count,
+        })),
+        categoryBreakdown: Object.entries(overview.categoryBreakdown).map(([category, count]) => ({
+          category,
+          count,
+        })),
       },
     });
   } catch (error) {
