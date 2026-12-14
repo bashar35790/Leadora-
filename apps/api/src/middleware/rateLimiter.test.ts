@@ -60,4 +60,27 @@ describe('loginRateLimiter middleware', () => {
     const failed = await failedLogin(app);
     expect(failed.status).toBe(401);
   });
+
+  it('fails open when a custom store throws an error', async () => {
+    const failingStore = {
+      increment: async () => {
+        throw new Error('Redis unavailable');
+      },
+      decrement: async () => undefined,
+      resetKey: async () => undefined,
+    };
+
+    const app = express();
+    app.use(express.json());
+    app.post(
+      '/api/v1/auth/login',
+      createLoginRateLimiter({ store: failingStore }),
+      (_req, res) => {
+        res.status(401).json({ success: false });
+      }
+    );
+
+    const res = await failedLogin(app);
+    expect(res.status).toBe(401);
+  });
 });

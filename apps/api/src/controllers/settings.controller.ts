@@ -1,6 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import net from 'node:net';
-import jwt from 'jsonwebtoken';
+import {
+  GoogleSheetsClientService,
+  GoogleSheetsConfigurationError,
+  SheetsExportService,
+} from '@dokanmela/core';
 import { prisma, Prisma } from '@dokanmela/db';
 import {
   testSheetsConnectionSchema,
@@ -128,75 +132,13 @@ function checkRedis(): Promise<ConnectionCheck> {
   });
 }
 
-async function getGoogleSheetsAccessToken(): Promise<string> {
-  const clientEmail = env.GOOGLE_SHEETS_CLIENT_EMAIL;
-  const privateKey = env.GOOGLE_SHEETS_PRIVATE_KEY;
-
-  if (!clientEmail || !privateKey) {
-    throw new Error(
-      'Google Sheets service account credentials are not configured'
-    );
-  }
-
-  const issuedAt = Math.floor(Date.now() / 1000);
-  const assertion = jwt.sign(
-    {
-      iss: clientEmail,
-      scope: 'https://www.googleapis.com/auth/spreadsheets.readonly',
-      aud: 'https://oauth2.googleapis.com/token',
-      iat: issuedAt,
-      exp: issuedAt + 3600,
-    },
-    privateKey.replace(/\\n/g, '\n'),
-    { algorithm: 'RS256' }
-  );
-
-  const response = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }),
+function createSheetsServiceFromEnv(): SheetsExportService {
+  const client = new GoogleSheetsClientService({ env: process.env });
+  return new SheetsExportService({
+    client,
+    env: process.env,
+    useMock: env.USE_MOCK_PROVIDERS,
   });
-
-  if (!response.ok) {
-    throw new Error(
-      `Google OAuth token request failed with status ${response.status}`
-    );
-  }
-
-  const payload = (await response.json()) as { access_token?: string };
-
-  if (!payload.access_token) {
-    throw new Error(
-      'Google OAuth token response did not include an access token'
-    );
-  }
-
-  return payload.access_token;
-}
-
-async function fetchSpreadsheetTitle(
-  spreadsheetId: string
-): Promise<string | null> {
-  const accessToken = await getGoogleSheetsAccessToken();
-  const response = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-      spreadsheetId
-    )}?fields=properties.title`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
-  );
-
-  if (!response.ok) {
-    throw new Error(`Google Sheets API returned status ${response.status}`);
-  }
-
-  const payload = (await response.json()) as {
-    properties?: { title?: string };
-  };
-
-  return payload.properties?.title ?? null;
 }
 
 export async function getSettingsStatus(
@@ -364,19 +306,35 @@ export async function testSheetsConnection(
     }
 
     try {
-      const title = await fetchSpreadsheetTitle(input.spreadsheetId);
+      const sheetsService = createSheetsServiceFromEnv();
+      const result = await sheetsService.testConnection({
+        spreadsheetId: input.spreadsheetId,
+        sheetName: input.sheetName ?? undefined,
+      });
 
       res.status(200).json({
         success: true,
         data: {
-          connected: true,
-          mock: false,
-          spreadsheetId: input.spreadsheetId,
-          sheetName: input.sheetName ?? null,
-          title,
+          connected: result.connected,
+          mock: result.mock,
+          spreadsheetId: result.spreadsheetId,
+          sheetName: result.sheetName ?? null,
+          title: result.title ?? null,
+          message: result.message ?? undefined,
         },
       });
     } catch (error) {
+      if (error instanceof GoogleSheetsConfigurationError) {
+        next(
+          new AppError(
+            'Google Sheets service account credentials are not configured',
+            400,
+            'SHEETS_NOT_CONFIGURED'
+          )
+        );
+        return;
+      }
+
       next(
         new AppError(
           `Failed to connect to Google Spreadsheet: ${

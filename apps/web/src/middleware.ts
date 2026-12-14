@@ -84,7 +84,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (pathname === '/login' && token) {
+  if ((pathname === '/login' || pathname === '/register') && token) {
     const session = await verifySessionToken(token);
     if (session) {
       return NextResponse.redirect(new URL('/dashboard', request.url));
@@ -97,6 +97,7 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     '/login',
+    '/register',
     '/dashboard',
     '/dashboard/:path*',
     '/discovery',

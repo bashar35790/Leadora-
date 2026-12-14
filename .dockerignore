@@ -1,0 +1,14 @@
+node_modules
+.pnpm-store
+.git
+.github
+.turbo
+.next
+dist
+out
+coverage
+*.log
+*.tsbuildinfo
+.env
+.env.*
+!.env.example

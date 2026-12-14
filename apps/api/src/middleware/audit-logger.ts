@@ -267,12 +267,19 @@ interface AuditRow {
 }
 
 async function insertAuditRows(rows: readonly AuditRow[]): Promise<void> {
-  if (rows.length === 1) {
-    await prisma.activityLog.create({ data: rows[0] });
+  const activityLog = prisma?.activityLog;
+  if (!activityLog) {
     return;
   }
 
-  await prisma.activityLog.createMany({ data: rows as Prisma.ActivityLogCreateManyInput[] });
+  if (rows.length === 1) {
+    await activityLog.create({ data: rows[0] });
+    return;
+  }
+
+  await activityLog.createMany({
+    data: rows as Prisma.ActivityLogCreateManyInput[],
+  });
 }
 
 function isForeignKeyViolation(error: unknown): boolean {

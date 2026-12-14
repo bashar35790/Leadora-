@@ -29,6 +29,9 @@ const envSchema = z.object({
   GOOGLE_SHEETS_CLIENT_EMAIL: z.string().optional(),
   GOOGLE_SHEETS_PRIVATE_KEY: z.string().optional(),
   GOOGLE_SHEETS_SPREADSHEET_ID: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  FRONTEND_URL: z.string().url().optional(),
   USE_MOCK_PROVIDERS: z
     .union([z.boolean(), z.string()])
     .transform(val => val === true || val === 'true')

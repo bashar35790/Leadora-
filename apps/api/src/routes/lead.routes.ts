@@ -2,7 +2,11 @@ import { Router } from 'express';
 import type { Router as ExpressRouter } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { Role } from '@dokanmela/shared';
-import { auditLog } from '../middleware/audit-logger.js';
+import {
+  AUDIT_ACTIONS,
+  AUDIT_ENTITY_TYPES,
+  auditLog,
+} from '../middleware/audit-logger.js';
 import { getLead, listLeads } from '../controllers/lead.controller.js';
 import { qualifyLead } from '../controllers/lead-qualify.controller.js';
 import {
@@ -18,17 +22,37 @@ import { listLeadActivity } from '../controllers/lead-activity.controller.js';
 export const leadRouter: ExpressRouter = Router();
 
 leadRouter.use(requireAuth);
-leadRouter.use(auditLog);
 
 leadRouter.get('/', listLeads);
-leadRouter.patch('/bulk', bulkUpdateLeadStatus);
+leadRouter.patch(
+  '/bulk',
+  auditLog({
+    action: AUDIT_ACTIONS.LEAD_STATUS_UPDATED,
+    entityType: AUDIT_ENTITY_TYPES.LEAD,
+  }),
+  bulkUpdateLeadStatus
+);
 leadRouter.get('/:id/notes', listLeadNotes);
-leadRouter.post('/:id/notes', createLeadNote);
+leadRouter.post(
+  '/:id/notes',
+  auditLog({
+    action: AUDIT_ACTIONS.LEAD_NOTE_CREATED,
+    entityType: AUDIT_ENTITY_TYPES.LEAD,
+  }),
+  createLeadNote
+);
 leadRouter.get('/:id/activity', listLeadActivity);
 leadRouter.post(
   '/:id/qualify',
   requireRole(Role.MEMBER, Role.ADMIN),
   qualifyLead
 );
-leadRouter.patch('/:id', updateLeadStatus);
+leadRouter.patch(
+  '/:id',
+  auditLog({
+    action: AUDIT_ACTIONS.LEAD_STATUS_UPDATED,
+    entityType: AUDIT_ENTITY_TYPES.LEAD,
+  }),
+  updateLeadStatus
+);
 leadRouter.get('/:id', getLead);

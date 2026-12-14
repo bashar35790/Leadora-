@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { CacheService, CACHE_KEYS, CACHE_TTL } from './cache.service.js';
 
+interface CacheServiceInternals {
+  client: typeof mockRedis | null;
+  connected: boolean;
+}
+
 describe('CacheService', () => {
   let cacheService: CacheService;
   const mockRedis = {
@@ -14,12 +19,16 @@ describe('CacheService', () => {
     connect: vi.fn(),
   };
 
+  function internals(): CacheServiceInternals {
+    return cacheService as unknown as CacheServiceInternals;
+  }
+
   beforeEach(() => {
     vi.resetAllMocks();
     cacheService = new CacheService();
     // Mock the Redis client
-    (cacheService as any).client = mockRedis;
-    (cacheService as any).connected = true;
+    internals().client = mockRedis;
+    internals().connected = true;
   });
 
   afterEach(() => {
@@ -28,7 +37,7 @@ describe('CacheService', () => {
 
   describe('get', () => {
     it('returns null when not connected', async () => {
-      (cacheService as any).connected = false;
+      internals().connected = false;
       const result = await cacheService.get('test-key');
       expect(result).toBeNull();
     });
@@ -54,7 +63,7 @@ describe('CacheService', () => {
 
   describe('set', () => {
     it('does nothing when not connected', async () => {
-      (cacheService as any).connected = false;
+      internals().connected = false;
       await cacheService.set('test-key', { foo: 'bar' }, 60);
       expect(mockRedis.set).not.toHaveBeenCalled();
     });
@@ -77,7 +86,7 @@ describe('CacheService', () => {
 
   describe('del', () => {
     it('does nothing when not connected', async () => {
-      (cacheService as any).connected = false;
+      internals().connected = false;
       await cacheService.del('test-key');
       expect(mockRedis.del).not.toHaveBeenCalled();
     });
@@ -90,7 +99,7 @@ describe('CacheService', () => {
 
   describe('exists', () => {
     it('returns false when not connected', async () => {
-      (cacheService as any).connected = false;
+      internals().connected = false;
       const result = await cacheService.exists('test-key');
       expect(result).toBe(false);
     });
@@ -110,14 +119,13 @@ describe('CacheService', () => {
 
   describe('invalidatePattern', () => {
     it('returns 0 when not connected', async () => {
-      (cacheService as any).connected = false;
+      internals().connected = false;
       const result = await cacheService.invalidatePattern('pattern-*');
       expect(result).toBe(0);
     });
 
     it('scans and deletes matching keys', async () => {
       const keys = ['pattern-1', 'pattern-2'];
-      let index = 0;
       mockRedis.scanStream.mockReturnValue({
         [Symbol.asyncIterator]: async function* () {
           for (const key of keys) {

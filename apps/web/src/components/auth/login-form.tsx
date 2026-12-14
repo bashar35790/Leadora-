@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AUTH_QUERY_KEY, type AuthUser } from '@/hooks/use-auth';
 import { apiClient, isApiError } from '@/lib/api-client';
+import { GoogleLoginButton } from './google-login-button';
 
 function resolveSafeRedirect(nextParam: string | null): string {
   if (!nextParam) {
@@ -30,6 +31,8 @@ export function LoginForm() {
   const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const queryError = searchParams.get('error');
+  const displayError = serverError ?? queryError;
 
   const {
     register,
@@ -70,13 +73,13 @@ export function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-      {serverError ? (
+      {displayError ? (
         <div
           role="alert"
           className="flex items-start gap-2.5 rounded-xl border border-[#522327] bg-[#381a1c]/80 px-3.5 py-3 text-xs text-[#fca5a5]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#f87171]" />
-          <span>{serverError}</span>
+          <span>{displayError}</span>
         </div>
       ) : null}
 
@@ -139,6 +142,17 @@ export function LoginForm() {
           <p className="text-xs text-[#f87171]">{errors.password.message}</p>
         ) : null}
       </div>
+
+      <div className="relative">
+        <div className="absolute inset-0 flex items-center">
+          <span className="w-full border-t border-white/10" />
+        </div>
+        <div className="relative flex justify-center text-xs uppercase text-muted-foreground">
+          <span className="bg-surface-card px-2 text-[10px]">Or continue with</span>
+        </div>
+      </div>
+
+      <GoogleLoginButton />
 
       <Button type="submit" className="mt-2 w-full" disabled={isSubmitting}>
         {isSubmitting ? (

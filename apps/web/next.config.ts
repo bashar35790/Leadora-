@@ -44,10 +44,13 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@dokanmela/shared'],
   async rewrites() {
     const apiPort = process.env.API_PORT || '5000';
+    const internalApiOrigin = (
+      process.env.INTERNAL_API_URL || `http://localhost:${apiPort}`
+    ).replace(/\/+$/, '');
     return [
       {
         source: '/api/:path*',
-        destination: `http://localhost:${apiPort}/api/:path*`,
+        destination: `${internalApiOrigin}/api/:path*`,
       },
     ];
   },

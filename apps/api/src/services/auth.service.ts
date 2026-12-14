@@ -44,12 +44,22 @@ function durationToMs(value: string): number {
   return amount * (multipliers[unit] ?? 1);
 }
 
+function getCookieDomain(): string | undefined {
+  // In development, use 'localhost' (no port) so cookie works across ports 3000 and 5000
+  // In production, use the actual domain (undefined lets browser set it from request host)
+  if (env.NODE_ENV === 'development') {
+    return 'localhost';
+  }
+  return undefined;
+}
+
 export function getAuthCookieOptions(): CookieOptions {
   return {
     httpOnly: true,
     sameSite: 'lax',
     secure: env.NODE_ENV === 'production',
     path: '/',
+    domain: getCookieDomain(),
     maxAge: durationToMs(env.JWT_EXPIRES_IN),
   };
 }
@@ -60,6 +70,7 @@ export function getClearCookieOptions(): CookieOptions {
     sameSite: 'lax',
     secure: env.NODE_ENV === 'production',
     path: '/',
+    domain: getCookieDomain(),
   };
 }
 

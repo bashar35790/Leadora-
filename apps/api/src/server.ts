@@ -2,7 +2,11 @@ import express, { Express, Request, Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import { cacheService } from '@dokanmela/core';
+import { prisma } from '@dokanmela/db';
 import { env, effectivePort } from './config/env.js';
+import { closeApiQueues } from './queues/index.js';
+import { closeRateLimiterRedis } from './middleware/rateLimiter.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { securityHeaders } from './middleware/security.js';
@@ -13,6 +17,7 @@ import { leadRouter } from './routes/lead.routes.js';
 import { analyticsRouter } from './routes/analytics.routes.js';
 import { settingsRouter } from './routes/settings.routes.js';
 import { discoveryRouter } from './routes/discovery.routes.js';
+import { googleAuthRouter } from './routes/google-auth.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -49,6 +54,7 @@ export function createApp(): Express {
 
   // API v1 Routes
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/auth/google', googleAuthRouter);
   app.use('/api/v1/users', userRouter);
   app.use('/api/v1/leads/export', exportRouter);
   app.use('/api/v1/leads', leadRouter);
@@ -89,11 +95,28 @@ if (
   process.argv[1]?.endsWith('server.ts') ||
   process.argv[1]?.endsWith('server.js')
 ) {
-  app.listen(effectivePort, () => {
+  void cacheService.connect(env.REDIS_URL);
+
+  const server = app.listen(effectivePort, () => {
     console.log(`[DokanMela API] Server running on port ${effectivePort}`);
     console.log(`[DokanMela API] Environment: ${env.NODE_ENV}`);
     console.log(
       `[DokanMela API] Health: http://localhost:${effectivePort}/health`
     );
   });
+
+  const shutdown = async (signal: string) => {
+    console.log(`[DokanMela API] Received ${signal}, shutting down...`);
+    server.close();
+    await Promise.allSettled([
+      closeApiQueues(),
+      closeRateLimiterRedis(),
+      cacheService.disconnect(),
+      prisma.$disconnect(),
+    ]);
+    process.exit(0);
+  };
+
+  process.once('SIGINT', () => void shutdown('SIGINT'));
+  process.once('SIGTERM', () => void shutdown('SIGTERM'));
 }

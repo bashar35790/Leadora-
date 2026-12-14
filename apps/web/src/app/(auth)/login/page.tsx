@@ -1,4 +1,5 @@
 import { ShieldCheck, Sparkles } from 'lucide-react';
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { LoginForm } from '@/components/auth/login-form';
 import { Badge } from '@/components/ui/badge';
@@ -20,14 +21,17 @@ export default function LoginPage() {
 
       <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">
+          <Link
+            href="/"
+            className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20 transition-transform hover:scale-105"
+          >
             <Sparkles className="h-5 w-5" />
-          </div>
+          </Link>
           <h1 className="text-2xl font-semibold tracking-tight text-white">
             DokanMela Lead Finder
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            দোকানমেলা লিড ফাইন্ডার · Internal B2B Lead Discovery Console
+            দোকানমেলা লিড ফাইন্ডার · B2B Lead Discovery Console
           </p>
         </div>
 
@@ -37,12 +41,11 @@ export default function LoginPage() {
               <CardTitle className="text-lg">Sign in</CardTitle>
               <Badge variant="secondary" className="gap-1">
                 <ShieldCheck className="h-3 w-3 text-primary" />
-                Team Only
+                Workspace Auth
               </Badge>
             </div>
             <CardDescription>
-              Use your team credentials provisioned by a workspace
-              administrator.
+              Sign in with your email and password or continue with Google.
             </CardDescription>
           </CardHeader>
 
@@ -57,9 +60,14 @@ export default function LoginPage() {
           </CardContent>
         </Card>
 
-        <p className="text-center text-[11px] text-muted-foreground">
-          Public registration is disabled. Contact your administrator for
-          account access.
+        <p className="text-center text-xs text-muted-foreground">
+          Don&apos;t have an account?{' '}
+          <Link
+            href="/register"
+            className="font-medium text-primary hover:underline"
+          >
+            Create an account
+          </Link>
         </p>
       </div>
     </main>

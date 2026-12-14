@@ -30,12 +30,22 @@ function isZodError(err: unknown): err is ZodError {
   );
 }
 
+function isPrismaInitError(err: unknown): boolean {
+  return (
+    err instanceof Error && err.name === 'PrismaClientInitializationError'
+  );
+}
+
 export function errorHandler(
   err: Error,
   _req: Request,
   res: Response,
   _next: NextFunction
 ): void {
+  if (res.headersSent) {
+    return;
+  }
+
   // 1. Zod Validation Errors
   if (isZodError(err)) {
     res.status(400).json({
@@ -62,7 +72,21 @@ export function errorHandler(
     return;
   }
 
-  // 3. Fallback Internal Server Errors
+  // 3. Database Connectivity / Cold-Start Errors
+  if (isPrismaInitError(err)) {
+    console.error('[Database Connectivity Error]:', err.message);
+    res.status(503).json({
+      success: false,
+      error: {
+        message:
+          'Database is temporarily unavailable or waking up. Please retry in a moment.',
+        code: 'DATABASE_UNAVAILABLE',
+      },
+    });
+    return;
+  }
+
+  // 4. Fallback Internal Server Errors
   console.error('[Unhandled API Error]:', err);
   const isProduction = process.env.NODE_ENV === 'production';
 

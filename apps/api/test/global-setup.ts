@@ -2,6 +2,7 @@ import {
   assertDedicatedTestDatabase,
   databaseLocation,
   isDatabaseReachable,
+  isDedicatedTestDatabase,
   prepareTestDatabase,
   testDatabaseUrl,
 } from './test-database.js';
@@ -14,6 +15,14 @@ import {
 export default async function globalSetup(): Promise<void> {
   if (process.env.SKIP_TEST_DB_SETUP === 'true') {
     console.warn('[test-setup] SKIP_TEST_DB_SETUP=true; skipping migrations.');
+    return;
+  }
+
+  if (!isDedicatedTestDatabase()) {
+    console.warn(
+      `[test-setup] TEST_DATABASE_URL targets non-test database "${databaseLocation.database}". ` +
+        'Skipping test database setup and database-backed tests (set TEST_DATABASE_URL to a "*test*" DB or ALLOW_NON_TEST_DATABASE=true).'
+    );
     return;
   }
 

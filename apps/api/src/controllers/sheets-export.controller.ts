@@ -3,6 +3,7 @@ import { prisma } from '@dokanmela/db';
 import { ExportHistoryService } from '@dokanmela/core';
 import { sheetsExportRequestSchema } from '@dokanmela/shared';
 import { env } from '../config/env.js';
+import { setAuditContext } from '../middleware/audit-logger.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { enqueueExportJob } from '../queues/index.js';
 import { buildLeadWhere } from '../utils/lead-query.js';
@@ -153,6 +154,16 @@ export async function exportLeadsToSheets(
         leadIds,
         requestedBy: createdById,
         skipDuplicates: input.skipDuplicates,
+      });
+
+      setAuditContext(res, {
+        entityId: exportHistory.id,
+        metadata: {
+          format: 'sheets',
+          spreadsheetId,
+          sheetName,
+          totalLeads: leadIds.length,
+        },
       });
 
       res.status(202).json({

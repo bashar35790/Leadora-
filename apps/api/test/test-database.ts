@@ -46,17 +46,21 @@ function parseDatabaseLocation(databaseUrl: string): DatabaseLocation {
 
 export const databaseLocation = parseDatabaseLocation(testDatabaseUrl);
 
+export function isDedicatedTestDatabase(): boolean {
+  if (process.env.ALLOW_NON_TEST_DATABASE === 'true') {
+    return true;
+  }
+
+  return /test/i.test(databaseLocation.database);
+}
+
 /**
  * Refuse to run destructive schema syncs against anything that does not look
  * like a dedicated test database. This protects a developer from accidentally
  * pointing TEST_DATABASE_URL at their development or production database.
  */
 export function assertDedicatedTestDatabase(): void {
-  if (process.env.ALLOW_NON_TEST_DATABASE === 'true') {
-    return;
-  }
-
-  if (!/test/i.test(databaseLocation.database)) {
+  if (!isDedicatedTestDatabase()) {
     throw new Error(
       `[test-setup] Refusing to run against "${databaseLocation.database}" because it does not look like a test database. ` +
         'Set TEST_DATABASE_URL to a database whose name contains "test" (for example "dokanmela_test"), ' +
