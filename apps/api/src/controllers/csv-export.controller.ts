@@ -1,8 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import {
-  LEAD_EXPORT_HEADERS,
-  mapLeadToExportRow,
+  CSV_EXPORT_HEADERS,
+  formatCsvRow,
+  mapLeadToCsvRow,
+  sanitizeCsvCell,
+  serializeCsvHeader,
+  serializeCsvRows,
 } from '@dokanmela/core';
 import {
   prisma,
@@ -17,71 +21,44 @@ import {
   normalizeBooleanQuery,
 } from '../utils/lead-query.js';
 
+export { CSV_EXPORT_HEADERS, formatCsvRow, mapLeadToCsvRow, sanitizeCsvCell };
+
 export const CSV_STREAM_BATCH_SIZE = 200;
-
-export const CSV_EXPORT_HEADERS = LEAD_EXPORT_HEADERS;
-
-const FORMULA_INJECTION_PREFIX = /^[=+\-@\t\r]/;
 
 export const csvExportQuerySchema = leadQuerySchema
   .omit({ page: true, limit: true })
   .extend({
     limit: z.coerce.number().int().min(1).max(10000).optional(),
-    leadIds: z.preprocess(value => {
-      if (value === undefined || value === null || value === '') {
-        return undefined;
-      }
-      if (Array.isArray(value)) {
-        return value
-          .flatMap(item => String(item).split(','))
-          .map(item => item.trim())
-          .filter(Boolean);
-      }
-      if (typeof value === 'string') {
-        return value
-          .split(',')
-          .map(item => item.trim())
-          .filter(Boolean);
-      }
-      return value;
-    }, z.array(z.string().uuid('Each lead ID must be a valid UUID')).max(1000).optional()),
+    leadIds: z.preprocess(
+      value => {
+        if (value === undefined || value === null || value === '') {
+          return undefined;
+        }
+        if (Array.isArray(value)) {
+          return value
+            .flatMap(item => String(item).split(','))
+            .map(item => item.trim())
+            .filter(Boolean);
+        }
+        if (typeof value === 'string') {
+          return value
+            .split(',')
+            .map(item => item.trim())
+            .filter(Boolean);
+        }
+        return value;
+      },
+      z
+        .array(z.string().uuid('Each lead ID must be a valid UUID'))
+        .max(1000)
+        .optional()
+    ),
   });
 
 export type CsvExportLeadRecord = Lead & {
   contacts: LeadContact[];
   sources: LeadSource[];
 };
-
-/**
- * Escapes a single CSV cell per RFC 4180 and neutralizes spreadsheet formula
- * injection by prefixing values beginning with `=`, `+`, `-`, `@`, tab, or CR
- * with a single quote (`'`).
- */
-export function sanitizeCsvCell(value: unknown): string {
-  if (value === null || value === undefined) {
-    return '';
-  }
-
-  let text = value instanceof Date ? value.toISOString() : String(value);
-
-  if (FORMULA_INJECTION_PREFIX.test(text)) {
-    text = `'${text}`;
-  }
-
-  if (/[",\r\n]/.test(text) || text.startsWith(' ') || text.endsWith(' ')) {
-    return `"${text.replace(/"/g, '""')}"`;
-  }
-
-  return text;
-}
-
-export function formatCsvRow(cells: readonly unknown[]): string {
-  return cells.map(sanitizeCsvCell).join(',');
-}
-
-export function mapLeadToCsvRow(lead: CsvExportLeadRecord): unknown[] {
-  return mapLeadToExportRow(lead);
-}
 
 function setCsvResponseHeaders(res: Response, now = new Date()): void {
   const filename = `dokanmela-leads-${now.toISOString().slice(0, 10)}.csv`;
@@ -170,17 +147,14 @@ export async function exportLeadsCsv(
 
       if (!res.headersSent) {
         setCsvResponseHeaders(res);
-        await writeChunk(res, `${formatCsvRow(CSV_EXPORT_HEADERS)}\r\n`);
+        await writeChunk(res, serializeCsvHeader());
       }
 
       if (batch.length === 0) {
         break;
       }
 
-      const payload = batch
-        .map(lead => `${formatCsvRow(mapLeadToCsvRow(lead))}\r\n`)
-        .join('');
-      await writeChunk(res, payload);
+      await writeChunk(res, serializeCsvRows(batch));
 
       exportedCount += batch.length;
       cursorId = batch[batch.length - 1].id;
@@ -192,7 +166,7 @@ export async function exportLeadsCsv(
 
     if (!res.headersSent) {
       setCsvResponseHeaders(res);
-      await writeChunk(res, `${formatCsvRow(CSV_EXPORT_HEADERS)}\r\n`);
+      await writeChunk(res, serializeCsvHeader());
     }
 
     res.end();
