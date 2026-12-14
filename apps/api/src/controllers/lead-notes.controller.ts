@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '@dokanmela/db';
 import { createLeadNoteSchema } from '@dokanmela/shared';
+import { setAuditContext } from '../middleware/audit-logger.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const leadIdParamSchema = z.object({
@@ -77,6 +78,11 @@ export async function createLeadNote(
         text: input.text,
       },
       include: { user: { select: noteUserSelect } },
+    });
+
+    setAuditContext(res, {
+      entityId: id,
+      metadata: { noteId: note.id },
     });
 
     res.status(201).json({

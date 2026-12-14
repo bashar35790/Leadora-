@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@dokanmela/db';
 import { createUserSchema } from '@dokanmela/shared';
+import { setAuditContext } from '../middleware/audit-logger.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const publicUserSelect = {
@@ -50,6 +51,11 @@ export async function createUser(
         role: input.role,
       },
       select: publicUserSelect,
+    });
+
+    setAuditContext(res, {
+      entityId: user.id,
+      metadata: { role: user.role },
     });
 
     res.status(201).json({

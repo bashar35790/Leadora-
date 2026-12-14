@@ -5,6 +5,7 @@ import {
   bulkUpdateLeadStatusSchema,
   updateLeadStatusSchema,
 } from '@dokanmela/shared';
+import { setAuditContext } from '../middleware/audit-logger.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const leadIdParamSchema = z.object({
@@ -30,7 +31,7 @@ export async function updateLeadStatus(
 
     const existing = await prisma.lead.findUnique({
       where: { id },
-      select: { id: true },
+      select: { id: true, status: true },
     });
 
     if (!existing) {
@@ -41,6 +42,11 @@ export async function updateLeadStatus(
     const lead = await prisma.lead.update({
       where: { id },
       data: { status: input.status },
+    });
+
+    setAuditContext(res, {
+      entityId: lead.id,
+      metadata: { from: existing.status, to: input.status },
     });
 
     res.status(200).json({
@@ -84,6 +90,16 @@ export async function bulkUpdateLeadStatus(
       });
       updatedCount = result.count;
     }
+
+    setAuditContext(res, {
+      entityIds: existingIds,
+      metadata: {
+        to: input.status,
+        bulk: true,
+        requestedCount: leadIds.length,
+        updatedCount,
+      },
+    });
 
     res.status(200).json({
       success: true,

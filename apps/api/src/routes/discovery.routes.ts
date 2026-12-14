@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { Router as ExpressRouter } from 'express';
 import { Role } from '@dokanmela/shared';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { auditLog } from '../middleware/audit-logger.js';
 import {
   createDiscoverySearchJob,
   getDiscoverySearchJob,
@@ -13,6 +14,7 @@ export const discoveryRouter: ExpressRouter = Router();
 
 discoveryRouter.use(requireAuth);
 discoveryRouter.use(requireRole(Role.MEMBER, Role.ADMIN));
+discoveryRouter.use(auditLog);
 
 discoveryRouter.post('/search', createDiscoverySearchJob);
 discoveryRouter.get('/jobs', listDiscoverySearchJobs);

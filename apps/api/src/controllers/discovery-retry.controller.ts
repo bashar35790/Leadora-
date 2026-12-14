@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { JobStage, JobStatus, JobType, prisma } from '@dokanmela/db';
+import { setAuditContext } from '../middleware/audit-logger.js';
 import { AppError } from '../middleware/errorHandler.js';
 import {
   buildDiscoveryDeterministicJobId,
@@ -140,6 +141,14 @@ export async function retryDiscoverySearchJob(
       const enqueued = await enqueueDiscoveryJob({
         searchJobId: existingJob.id,
         bullmqJobId: retryDeterministicJobId,
+      });
+
+      setAuditContext(res, {
+        entityId: existingJob.id,
+        metadata: {
+          runNumber,
+          bullmqJobId: retryDeterministicJobId,
+        },
       });
 
       res.status(202).json({
