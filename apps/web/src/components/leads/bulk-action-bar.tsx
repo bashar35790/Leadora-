@@ -6,7 +6,7 @@ import {
   type LeadDto,
 } from '@dokanmela/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Download, Loader2, X } from 'lucide-react';
+import { Check, Download, FileSpreadsheet, Loader2, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,15 @@ interface BulkUpdateResponse {
   requestedCount: number;
   updatedCount: number;
   missingIds: string[];
+}
+
+interface SheetsExportResponse {
+  exportHistoryId: string;
+  spreadsheetId: string;
+  sheetName: string;
+  totalLeads: number;
+  jobId: string;
+  status: 'QUEUED';
 }
 
 interface BulkActionBarProps {
@@ -60,6 +69,32 @@ export function BulkActionBar({
     },
   });
 
+  const sheetsExportMutation = useMutation({
+    mutationFn: (payload: { leadIds: string[] }) =>
+      apiClient.post<SheetsExportResponse, typeof payload>(
+        '/leads/export/sheets',
+        payload
+      ),
+    onSuccess: result => {
+      toast.success(
+        `Queued ${result.totalLeads} lead${result.totalLeads === 1 ? '' : 's'} for export to "${result.sheetName}"`,
+        {
+          description:
+            'The worker appends the rows in the background. Check the spreadsheet shortly.',
+        }
+      );
+      onClearSelection();
+    },
+    onError: error => {
+      const message = isApiError(error)
+        ? error.message
+        : 'Failed to queue Google Sheets export.';
+      toast.error(message);
+    },
+  });
+
+  const isBusy = bulkStatusMutation.isPending || sheetsExportMutation.isPending;
+
   if (selectedIds.length === 0) {
     return null;
   }
@@ -82,11 +117,15 @@ export function BulkActionBar({
     );
   }
 
+  function handleExportSheets() {
+    sheetsExportMutation.mutate({ leadIds: selectedIds });
+  }
+
   return (
     <div
       role="region"
       aria-label="Bulk lead actions"
-      className="fixed bottom-5 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-[#1a1c1b]/95 px-4 py-3 shadow-2xl backdrop-blur-md"
+      className="fixed bottom-5 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-5xl -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-[#1a1c1b]/95 px-4 py-3 shadow-2xl backdrop-blur-md"
     >
       <div className="flex items-center gap-2.5">
         <span className="inline-flex items-center rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold tabular-nums text-primary-foreground">
@@ -103,7 +142,7 @@ export function BulkActionBar({
             aria-label="Bulk target status"
             value={targetStatus}
             onChange={e => setTargetStatus(e.target.value as LeadStatus)}
-            disabled={bulkStatusMutation.isPending}
+            disabled={isBusy}
             className="h-9 rounded-xl border border-white/10 bg-[#141615] px-3 text-xs text-foreground focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {Object.values(LeadStatus).map(status => (
@@ -117,7 +156,7 @@ export function BulkActionBar({
             type="button"
             size="sm"
             onClick={handleApplyStatus}
-            disabled={bulkStatusMutation.isPending}
+            disabled={isBusy}
           >
             {bulkStatusMutation.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -133,9 +172,26 @@ export function BulkActionBar({
           variant="secondary"
           size="sm"
           onClick={handleExportCsv}
+          disabled={isBusy}
         >
           <Download className="h-3.5 w-3.5" />
           Export Selected to CSV
+        </Button>
+
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={handleExportSheets}
+          disabled={isBusy}
+          aria-busy={sheetsExportMutation.isPending}
+        >
+          {sheetsExportMutation.isPending ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+          )}
+          Export to Google Sheets
         </Button>
 
         <Button
