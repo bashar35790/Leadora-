@@ -29,6 +29,10 @@ import {
   type BrowserInspectProcessorDependencies,
 } from './processors/browser-inspect.processor.js';
 import {
+  createExportWorker,
+  type ExportProcessorDependencies,
+} from './processors/export.processor.js';
+import {
   createWorkerQueues,
   type WorkerQueueRegistry,
 } from './queues/index.js';
@@ -50,6 +54,10 @@ export interface WorkerDaemonOptions {
   browserInspect?: BrowserInspectProcessorDependencies;
   /** Number of concurrent headless browsers; defaults to 1. */
   browserInspectConcurrency?: number;
+  /** Optional dependency overrides for the Google Sheets export processor. */
+  export?: ExportProcessorDependencies;
+  /** Number of concurrent export jobs; defaults to 2. */
+  exportConcurrency?: number;
   /**
    * Starts the optional Playwright worker. Defaults to the
    * `ENABLE_BROWSER_INSPECTION` environment flag.
@@ -94,6 +102,11 @@ export async function startWorkerDaemon(
     options.qualification ?? {},
     options.qualificationConcurrency ?? 2
   );
+  const exportWorker = createExportWorker(
+    queueConnection,
+    options.export ?? {},
+    options.exportConcurrency ?? 2
+  );
   const browserInspectionEnabled =
     options.enableBrowserInspection ?? workerEnv.ENABLE_BROWSER_INSPECTION;
   // Playwright is optional: the worker is only registered when the flag is on,
@@ -109,6 +122,7 @@ export async function startWorkerDaemon(
     discoveryWorker,
     verificationWorker,
     qualificationWorker,
+    exportWorker,
     ...(browserInspectWorker ? [browserInspectWorker] : []),
   ];
 

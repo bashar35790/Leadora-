@@ -37,14 +37,17 @@ vi.mock('../config/env.js', () => ({
 import {
   API_QUEUES,
   buildDiscoveryDeterministicJobId,
+  buildExportDeterministicJobId,
   closeApiQueues,
   enqueueDiscoveryJob,
+  enqueueExportJob,
   enqueueQualificationJob,
   parseRedisConnectionOptions,
 } from './index.js';
 
 const LEAD_ID = 'c1111111-1111-4111-8111-111111111111';
 const SEARCH_JOB_ID = 'a1111111-1111-4111-8111-111111111111';
+const EXPORT_ID = 'e1111111-1111-4111-8111-111111111111';
 
 describe('API queue publisher', () => {
   beforeEach(async () => {
@@ -189,12 +192,59 @@ describe('API queue publisher', () => {
     expect(mocks.add).not.toHaveBeenCalled();
   });
 
+  it('enqueues a Sheets export with a deterministic BullMQ-safe ID', async () => {
+    const result = await enqueueExportJob({
+      exportHistoryId: EXPORT_ID,
+      spreadsheetId: 'sheet-123',
+      sheetName: 'Leads',
+      leadIds: [LEAD_ID],
+      requestedBy: 'member-1',
+      skipDuplicates: true,
+    });
+
+    expect(result).toEqual({
+      jobId: `export-${EXPORT_ID}`,
+      deterministicJobId: `export:${EXPORT_ID}`,
+      status: 'QUEUED',
+    });
+    expect(buildExportDeterministicJobId(EXPORT_ID)).toBe(
+      `export:${EXPORT_ID}`
+    );
+
+    expect(mocks.instances).toHaveLength(1);
+    expect(mocks.instances[0].name).toBe(API_QUEUES.EXPORT);
+    expect(mocks.add).toHaveBeenCalledWith(
+      'export-leads',
+      {
+        exportHistoryId: EXPORT_ID,
+        spreadsheetId: 'sheet-123',
+        sheetName: 'Leads',
+        leadIds: [LEAD_ID],
+        requestedBy: 'member-1',
+        skipDuplicates: true,
+      },
+      expect.objectContaining({
+        jobId: `export-${EXPORT_ID}`,
+        removeOnComplete: true,
+        removeOnFail: true,
+      })
+    );
+  });
+
+  it('rejects a missing export history ID', async () => {
+    await expect(
+      enqueueExportJob({ exportHistoryId: '  ', leadIds: [LEAD_ID] })
+    ).rejects.toThrow(/exportHistoryId is required/i);
+    expect(mocks.add).not.toHaveBeenCalled();
+  });
+
   it('closes every publisher connection once', async () => {
     await enqueueQualificationJob({ leadId: LEAD_ID });
     await enqueueDiscoveryJob({ searchJobId: SEARCH_JOB_ID });
+    await enqueueExportJob({ exportHistoryId: EXPORT_ID, leadIds: [LEAD_ID] });
     await closeApiQueues();
     await closeApiQueues();
 
-    expect(mocks.close).toHaveBeenCalledTimes(2);
+    expect(mocks.close).toHaveBeenCalledTimes(3);
   });
 });

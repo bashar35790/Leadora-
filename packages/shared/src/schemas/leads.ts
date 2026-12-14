@@ -43,9 +43,34 @@ export const createLeadNoteSchema = z.object({
     .max(2000, 'Note text cannot exceed 2000 characters'),
 });
 
+export const sheetsExportRequestSchema = z.object({
+  leadIds: z
+    .array(z.string().uuid('Each lead ID must be a valid UUID'))
+    .min(1, 'At least one lead ID is required for Google Sheets export')
+    .max(500, 'Cannot export more than 500 leads per batch')
+    .optional(),
+  spreadsheetId: z
+    .string()
+    .trim()
+    .min(5, 'Spreadsheet ID must be at least 5 characters long')
+    .optional(),
+  sheetName: z.string().trim().min(1).max(100).optional(),
+  skipDuplicates: z.boolean().default(true),
+  search: z.string().trim().optional(),
+  category: z.string().trim().optional(),
+  city: z.string().trim().optional(),
+  minScore: z.coerce.number().int().min(0).max(100).optional(),
+  status: z.nativeEnum(LeadStatus).optional(),
+  websiteStatus: z.nativeEnum(WebsiteStatus).optional(),
+  includeUnknown: z.boolean().default(false),
+});
+
 export type LeadQueryInput = z.infer<typeof leadQuerySchema>;
 export type UpdateLeadStatusInput = z.infer<typeof updateLeadStatusSchema>;
 export type BulkUpdateLeadStatusInput = z.infer<
   typeof bulkUpdateLeadStatusSchema
 >;
 export type CreateLeadNoteInput = z.infer<typeof createLeadNoteSchema>;
+export type SheetsExportRequestInput = z.infer<
+  typeof sheetsExportRequestSchema
+>;

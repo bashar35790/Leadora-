@@ -379,8 +379,9 @@ function createInMemoryPrismaStore() {
   const client = {
     $disconnect: vi.fn(async () => undefined),
     searchJob: {
-      findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
-        searchJobs.get(where.id) ?? null
+      findUnique: vi.fn(
+        async ({ where }: { where: { id: string } }) =>
+          searchJobs.get(where.id) ?? null
       ),
       update: vi.fn(
         async ({
@@ -426,7 +427,15 @@ function createInMemoryPrismaStore() {
               bullmqJobId: string;
             };
           };
-          create: Omit<StoredJobRun, 'id' | 'createdAt' | 'startedAt' | 'finishedAt' | 'errorMessage' | 'errorStack'> &
+          create: Omit<
+            StoredJobRun,
+            | 'id'
+            | 'createdAt'
+            | 'startedAt'
+            | 'finishedAt'
+            | 'errorMessage'
+            | 'errorStack'
+          > &
             Partial<StoredJobRun>;
           update: Partial<StoredJobRun>;
         }) => {
@@ -536,7 +545,16 @@ function createInMemoryPrismaStore() {
         }
       ),
       create: vi.fn(
-        async ({ data }: { data: Partial<StoredLead> & { businessName: string; normalizedName: string; category: string; location: string } }) => {
+        async ({
+          data,
+        }: {
+          data: Partial<StoredLead> & {
+            businessName: string;
+            normalizedName: string;
+            category: string;
+            location: string;
+          };
+        }) => {
           for (const existing of leads.values()) {
             if (data.facebookUrl && existing.facebookUrl === data.facebookUrl) {
               throw makeUniqueError('facebookUrl');
@@ -659,7 +677,8 @@ function createInMemoryPrismaStore() {
             if (where.provider && s.provider !== where.provider) return false;
             if (where.externalId && s.externalId !== where.externalId)
               return false;
-            if (where.sourceUrl && s.sourceUrl !== where.sourceUrl) return false;
+            if (where.sourceUrl && s.sourceUrl !== where.sourceUrl)
+              return false;
             return true;
           });
           if (!match) return null;
@@ -669,9 +688,8 @@ function createInMemoryPrismaStore() {
           return match;
         }
       ),
-      findMany: vi.fn(
-        async ({ where }: { where: { leadId: string } }) =>
-          leadSources.filter(s => s.leadId === where.leadId)
+      findMany: vi.fn(async ({ where }: { where: { leadId: string } }) =>
+        leadSources.filter(s => s.leadId === where.leadId)
       ),
       create: vi.fn(
         async ({ data }: { data: Omit<StoredLeadSource, 'id'> }) => {
@@ -764,9 +782,8 @@ function createInMemoryPrismaStore() {
             return true;
           }) ?? null
       ),
-      findMany: vi.fn(
-        async ({ where }: { where: { leadId: string } }) =>
-          leadContacts.filter(c => c.leadId === where.leadId)
+      findMany: vi.fn(async ({ where }: { where: { leadId: string } }) =>
+        leadContacts.filter(c => c.leadId === where.leadId)
       ),
       upsert: vi.fn(
         async ({
@@ -831,8 +848,9 @@ function createInMemoryPrismaStore() {
       ),
     },
     aiQualification: {
-      findUnique: vi.fn(async ({ where }: { where: { leadId: string } }) =>
-        aiQualifications.get(where.leadId) ?? null
+      findUnique: vi.fn(
+        async ({ where }: { where: { leadId: string } }) =>
+          aiQualifications.get(where.leadId) ?? null
       ),
       upsert: vi.fn(
         async ({
@@ -867,13 +885,18 @@ function createInMemoryPrismaStore() {
       ),
     },
     user: {
-      findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
-        users.get(where.id) ?? null
+      findUnique: vi.fn(
+        async ({ where }: { where: { id: string } }) =>
+          users.get(where.id) ?? null
       ),
     },
     activityLog: {
       create: vi.fn(
-        async ({ data }: { data: Omit<StoredActivityLog, 'id' | 'createdAt'> }) => {
+        async ({
+          data,
+        }: {
+          data: Omit<StoredActivityLog, 'id' | 'createdAt'>;
+        }) => {
           const created: StoredActivityLog = {
             id: nextId('act'),
             ...data,
@@ -1022,7 +1045,9 @@ describe('Worker Queue Execution Integration Tests', () => {
       JobStage.QUALIFYING,
       JobStage.DONE,
     ]);
-    expect(queued.progressHistory).toEqual([10, 35, 45, 60, 65, 75, 80, 95, 100]);
+    expect(queued.progressHistory).toEqual([
+      10, 35, 45, 60, 65, 75, 80, 95, 100,
+    ]);
 
     const finalJob = db.store.searchJobs.get(searchJob.id)!;
     expect(finalJob.status).toBe(JobStatus.COMPLETED);
@@ -1049,7 +1074,9 @@ describe('Worker Queue Execution Integration Tests', () => {
       expect(score.totalScore).toBeGreaterThanOrEqual(65);
     }
 
-    const jobRun = db.store.jobRuns.get(`${searchJob.id}::${deterministicJobId}`);
+    const jobRun = db.store.jobRuns.get(
+      `${searchJob.id}::${deterministicJobId}`
+    );
     expect(jobRun).toBeDefined();
     expect(jobRun?.status).toBe(JobStatus.COMPLETED);
     expect(jobRun?.attempts).toBe(1);
@@ -1334,6 +1361,7 @@ describe('Worker Queue Execution Integration Tests', () => {
       'discovery-queue',
       'verification-queue',
       'qualification-queue',
+      'export-queue',
     ]);
     await leanRuntime.shutdown('SIGTERM');
 
@@ -1396,6 +1424,7 @@ describe('Worker Queue Execution Integration Tests', () => {
       'discovery-queue',
       'verification-queue',
       'qualification-queue',
+      'export-queue',
       'browser-inspect-queue',
     ]);
 

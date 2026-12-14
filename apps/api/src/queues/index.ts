@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 export const API_QUEUES = {
   DISCOVERY: 'discovery-queue',
   QUALIFICATION: 'qualification-queue',
+  EXPORT: 'export-queue',
 } as const;
 
 export const DEFAULT_JOB_OPTIONS: JobsOptions = {
@@ -37,9 +38,23 @@ export interface DiscoveryJobPayload {
   runNumber?: number;
 }
 
+export interface ExportJobPayload {
+  exportHistoryId: string;
+  spreadsheetId?: string;
+  sheetName?: string;
+  leadIds: string[];
+  requestedBy?: string | null;
+  skipDuplicates?: boolean;
+}
+
 export interface EnqueuedJob {
   jobId: string;
   status: 'QUEUED';
+}
+
+export interface EnqueuedExportJob extends EnqueuedJob {
+  /** Domain-level deterministic ID (`export:${exportHistoryId}`). */
+  deterministicJobId: string;
 }
 
 export interface EnqueuedDiscoveryJob extends EnqueuedJob {
@@ -61,6 +76,23 @@ export function buildQualificationBullMqJobId(leadId: string): string {
     throw new Error('leadId is required to enqueue a qualification job');
   }
   return `qualify-${id}`;
+}
+
+/**
+ * BullMQ Redis key for a Google Sheets export job. BullMQ v5 rejects `:` in
+ * custom job IDs, so the domain ID `export:${exportHistoryId}` is swapped for
+ * `-` to keep the Redis key 1:1 with the persisted export.
+ */
+export function buildExportDeterministicJobId(exportHistoryId: string): string {
+  const id = exportHistoryId.trim();
+  if (!id) {
+    throw new Error('exportHistoryId is required to enqueue an export job');
+  }
+  return `export:${id}`;
+}
+
+export function buildExportBullMqJobId(exportHistoryId: string): string {
+  return buildExportDeterministicJobId(exportHistoryId).replace(/:/g, '-');
 }
 
 /** Domain-level deterministic ID persisted on `JobRun.bullmqJobId`. */
@@ -147,6 +179,7 @@ export function parseRedisConnectionOptions(
 
 let qualificationQueue: Queue<QualificationJobPayload> | null = null;
 let discoveryQueue: Queue<DiscoveryJobPayload> | null = null;
+let exportQueue: Queue<ExportJobPayload> | null = null;
 
 function getQualificationQueue(): Queue<QualificationJobPayload> {
   if (!qualificationQueue) {
@@ -171,6 +204,17 @@ function getDiscoveryQueue(): Queue<DiscoveryJobPayload> {
   }
 
   return discoveryQueue;
+}
+
+function getExportQueue(): Queue<ExportJobPayload> {
+  if (!exportQueue) {
+    exportQueue = new Queue<ExportJobPayload>(API_QUEUES.EXPORT, {
+      connection: parseRedisConnectionOptions() as ConnectionOptions,
+      defaultJobOptions: DEFAULT_JOB_OPTIONS,
+    });
+  }
+
+  return exportQueue;
 }
 
 /**
@@ -254,9 +298,58 @@ export async function enqueueQualificationJob(
   };
 }
 
+/**
+ * Enqueues an asynchronous Google Sheets export for a persisted
+ * `ExportHistory` record.
+ *
+ * The deterministic job ID (`export:${exportHistoryId}`) makes repeated
+ * requests idempotent while the job is still waiting or active, and the worker
+ * loads the lead rows by ID before appending them.
+ */
+export async function enqueueExportJob(
+  payload: ExportJobPayload
+): Promise<EnqueuedExportJob> {
+  const exportHistoryId = payload.exportHistoryId?.trim();
+
+  if (!exportHistoryId) {
+    throw new Error('exportHistoryId is required to enqueue an export job');
+  }
+
+  const deterministicJobId = buildExportDeterministicJobId(exportHistoryId);
+  const jobId = buildExportBullMqJobId(exportHistoryId);
+  const job = await getExportQueue().add(
+    'export-leads',
+    {
+      exportHistoryId,
+      spreadsheetId: payload.spreadsheetId?.trim() || undefined,
+      sheetName: payload.sheetName?.trim() || undefined,
+      leadIds: payload.leadIds,
+      requestedBy: payload.requestedBy ?? null,
+      skipDuplicates: payload.skipDuplicates ?? true,
+    },
+    {
+      jobId,
+      // The ExportHistory row is the durable record; Redis only holds live work.
+      removeOnComplete: true,
+      removeOnFail: true,
+    }
+  );
+
+  return {
+    jobId: job.id ?? jobId,
+    deterministicJobId,
+    status: 'QUEUED',
+  };
+}
+
 /** Closes the API-side publisher connections (used during graceful shutdown). */
 export async function closeApiQueues(): Promise<void> {
-  await Promise.all([qualificationQueue?.close(), discoveryQueue?.close()]);
+  await Promise.all([
+    qualificationQueue?.close(),
+    discoveryQueue?.close(),
+    exportQueue?.close(),
+  ]);
   qualificationQueue = null;
   discoveryQueue = null;
+  exportQueue = null;
 }

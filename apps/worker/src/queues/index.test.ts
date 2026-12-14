@@ -173,8 +173,9 @@ describe('Worker Redis configuration and BullMQ queue setup', () => {
       WORKER_QUEUES.DISCOVERY,
       WORKER_QUEUES.VERIFICATION,
       WORKER_QUEUES.QUALIFICATION,
+      WORKER_QUEUES.EXPORT,
     ]);
-    expect(mocks.workerInstances).toHaveLength(3);
+    expect(mocks.workerInstances).toHaveLength(4);
 
     await runtime.shutdown();
     for (const instance of mocks.workerInstances) {
@@ -200,6 +201,7 @@ describe('Worker Redis configuration and BullMQ queue setup', () => {
       WORKER_QUEUES.DISCOVERY,
       WORKER_QUEUES.VERIFICATION,
       WORKER_QUEUES.QUALIFICATION,
+      WORKER_QUEUES.EXPORT,
       WORKER_QUEUES.BROWSER_INSPECT,
     ]);
 
