@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { env, effectivePort } from './config/env.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { securityHeaders } from './middleware/security.js';
 import { authRouter } from './routes/auth.routes.js';
 import { userRouter } from './routes/user.routes.js';
 import { exportRouter } from './routes/export.routes.js';
@@ -16,8 +17,9 @@ import { discoveryRouter } from './routes/discovery.routes.js';
 export function createApp(): Express {
   const app = express();
 
-  // Security Headers
+  // Security Headers (helmet + custom policies)
   app.use(helmet());
+  app.use(securityHeaders());
 
   // CSRF / Origin Verification (runs before CORS so forged origins get 403)
   app.use(csrfProtection);
