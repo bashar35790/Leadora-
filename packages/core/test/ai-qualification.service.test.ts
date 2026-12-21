@@ -13,6 +13,8 @@ import {
   GeminiQualificationGenerator,
   MAX_AI_EVIDENCE_CHARS,
   MockQualificationGenerator,
+  QualificationPreFilterError,
+  QualificationRetryableError,
   aiQualificationModelResponseSchema,
   assertNoHallucinatedContacts,
   buildAiQualificationPrompt,
@@ -72,9 +74,17 @@ function createMockClient(existing: Record<string, unknown> | null = null) {
     })),
   };
 
+  const lead = {
+    update: vi.fn(async (args: { where: { id: string }; data: unknown }) => ({
+      id: args.where.id,
+      ...(args.data as Record<string, unknown>),
+    })),
+  };
+
   return {
-    client: { aiQualification } as unknown as PrismaClient,
+    client: { aiQualification, lead } as unknown as PrismaClient,
     aiQualification,
+    lead,
   };
 }
 
@@ -396,13 +406,17 @@ describe('AiLeadQualificationService persistence', () => {
       hasProductShowcase: true,
       hasOnlineOrdering: true,
       outreachLanguage: 'en',
+      providerName: 'gemini',
+      modelName: 'gemini-test-model',
       evidenceHash: outcome.evidenceHash,
       qualifiedAt: NOW,
       rawModelResponse: {
-        provider: 'GEMINI',
+        provider: 'gemini',
         model: 'gemini-test-model',
       },
     });
+    expect(outcome.providerName).toBe('gemini');
+    expect(outcome.modelName).toBe('gemini-test-model');
     expect(args.update).toMatchObject({
       evidenceHash: outcome.evidenceHash,
       qualifiedAt: NOW,
@@ -482,8 +496,8 @@ describe('AiLeadQualificationService persistence', () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
-  it('does not persist when the model response fails validation', async () => {
-    const { client, aiQualification } = createMockClient();
+  it('does not persist when the model response fails validation and leaves the lead PENDING', async () => {
+    const { client, aiQualification, lead } = createMockClient();
     const { generator } = createGenerator({
       ...validResponse,
       hasProductShowcase: true,
@@ -492,9 +506,13 @@ describe('AiLeadQualificationService persistence', () => {
     const service = new AiLeadQualificationService({ client, generator });
 
     await expect(service.qualifyLead(baseInput())).rejects.toThrow(
-      AiQualificationValidationError
+      QualificationRetryableError
     );
     expect(aiQualification.upsert).not.toHaveBeenCalled();
+    expect(lead.update).toHaveBeenCalledWith({
+      where: { id: 'lead-1' },
+      data: { qualificationStatus: 'PENDING' },
+    });
   });
 
   it('does not persist when the model returns invalid JSON', async () => {
@@ -535,6 +553,57 @@ describe('AiLeadQualificationService persistence', () => {
     ).rejects.toThrow(/does not match the requested language/i);
   });
 
+  it('rejects ineligible leads without calling any AI provider', async () => {
+    const { client, aiQualification, lead } = createMockClient();
+    const { generator, generate } = createGenerator();
+    const service = new AiLeadQualificationService({ client, generator });
+
+    // The pre-filter reads websiteStatus; HAS_WEBSITE must reject the lead.
+    await expect(
+      service.qualifyLead({
+        ...baseInput(),
+        websiteStatus: 'HAS_WEBSITE',
+      })
+    ).rejects.toThrow(QualificationPreFilterError);
+    expect(generate).not.toHaveBeenCalled();
+    expect(aiQualification.upsert).not.toHaveBeenCalled();
+    expect(lead.update).toHaveBeenCalledWith({
+      where: { id: 'lead-1' },
+      data: { qualificationStatus: 'FAILED' },
+    });
+  });
+
+  it('pre-filter rejects leads missing a Facebook URL or public phone', async () => {
+    const { client } = createMockClient();
+    const { generator, generate } = createGenerator();
+    const service = new AiLeadQualificationService({ client, generator });
+
+    await expect(
+      service.qualifyLead(
+        baseInput({
+          lead: {
+            ...lead,
+            facebookUrl: null,
+          },
+        })
+      )
+    ).rejects.toThrow(QualificationPreFilterError);
+
+    await expect(
+      service.qualifyLead(
+        baseInput({
+          lead: {
+            ...lead,
+            contactPhone: null,
+            facebookEvidence: 'No phone in this text',
+            websiteEvidence: 'No phone in this text either',
+          },
+        })
+      )
+    ).rejects.toThrow(QualificationPreFilterError);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it('validates identifiers, language, and timestamp', async () => {
     const { client } = createMockClient();
     const { generator } = createGenerator();
@@ -568,7 +637,9 @@ describe('AiLeadQualificationService persistence', () => {
       hasProductShowcase: true,
       hasOnlineOrdering: true,
       outreachLanguage: 'en',
-      rawModelResponse: { provider: 'MOCK_AI', model: null },
+      providerName: 'mock',
+      modelName: 'mock',
+      rawModelResponse: { provider: 'mock', model: 'mock' },
     });
   });
 

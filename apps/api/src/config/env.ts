@@ -22,10 +22,30 @@ const envSchema = z.object({
     .string({ required_error: 'JWT_SECRET is required' })
     .min(16, 'JWT_SECRET must be at least 16 characters long'),
   JWT_EXPIRES_IN: z.string().default('7d'),
+  AI_PROVIDER_ORDER: z.string().default('gemini,grok'),
+  AI_PROVIDER_COOLDOWN_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(3600),
+  AI_CALL_DELAY_MS: z.coerce.number().int().nonnegative().default(1000),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
   GEMINI_API_KEY: z.string().optional(),
+  GEMINI_DAILY_LIMIT: z.string().optional(),
+  XAI_API_KEY: z.string().optional(),
+  XAI_MODEL: z.string().optional(),
+  XAI_BASE_URL: z.string().default('https://api.x.ai/v1'),
+  GROK_DAILY_LIMIT: z.string().optional(),
+  OPENAI_COMPAT_NAME: z.string().optional(),
+  OPENAI_COMPAT_BASE_URL: z.string().optional(),
+  OPENAI_COMPAT_API_KEY: z.string().optional(),
+  OPENAI_COMPAT_MODEL: z.string().optional(),
   BRAVE_SEARCH_API_KEY: z.string().optional(),
+  BRAVE_DAILY_LIMIT: z.string().optional(),
   GOOGLE_PLACES_API_KEY: z.string().optional(),
+  PLACES_DAILY_LIMIT: z.string().optional(),
+  OSM_OVERPASS_URL: z.string().optional(),
+  OSM_DAILY_LIMIT: z.string().optional(),
   GOOGLE_SHEETS_CLIENT_EMAIL: z.string().optional(),
   GOOGLE_SHEETS_PRIVATE_KEY: z.string().optional(),
   GOOGLE_SHEETS_SPREADSHEET_ID: z.string().optional(),

@@ -5,7 +5,8 @@ import { env } from '../config/env.js';
 import { AppError } from '../middleware/errorHandler.js';
 import type { AuthUser } from './auth.service.js';
 
-const GOOGLE_USERINFO_ENDPOINT = 'https://www.googleapis.com/oauth2/v3/userinfo';
+const GOOGLE_USERINFO_ENDPOINT =
+  'https://www.googleapis.com/oauth2/v3/userinfo';
 
 function createOAuth2Client(redirectUri: string): OAuth2Client {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {

@@ -59,6 +59,8 @@ function getJobStatusBadge(status: JobStatus): {
   switch (status) {
     case JobStatus.COMPLETED:
       return { label: 'Completed', variant: 'success' };
+    case JobStatus.PARTIAL:
+      return { label: 'Partial', variant: 'warning' };
     case JobStatus.ACTIVE:
       return { label: 'Running', variant: 'info' };
     case JobStatus.FAILED:
@@ -106,7 +108,8 @@ export function JobProgressCard({
   const statusBadge = getJobStatusBadge(job.status);
   const currentStageIndex = STAGE_ORDER[job.stage] ?? -1;
   const clampedProgress = Math.max(0, Math.min(100, job.progress));
-  const isFinished = job.status === JobStatus.COMPLETED;
+  const isFinished =
+    job.status === JobStatus.COMPLETED || job.status === JobStatus.PARTIAL;
 
   return (
     <Card className="ai-suggestion-glow h-full border-primary/20">
@@ -182,6 +185,7 @@ export function JobProgressCard({
             const isCurrent =
               !isFinished &&
               job.status !== JobStatus.FAILED &&
+              job.status !== JobStatus.PARTIAL &&
               currentStageIndex === index;
 
             return (
@@ -227,12 +231,24 @@ export function JobProgressCard({
           })}
         </ol>
 
-        {job.status === JobStatus.FAILED && job.errorMessage ? (
+        {(job.status === JobStatus.FAILED ||
+          job.status === JobStatus.PARTIAL) &&
+        job.errorMessage ? (
           <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-[#522327] bg-[#381a1c]/80 px-3.5 py-3 text-xs text-[#fca5a5]"
+            role={job.status === JobStatus.FAILED ? 'alert' : 'status'}
+            className={
+              job.status === JobStatus.PARTIAL
+                ? 'flex items-start gap-2.5 rounded-xl border border-[#4e2c1e] bg-[#382118]/80 px-3.5 py-3 text-xs text-[#fdba74]'
+                : 'flex items-start gap-2.5 rounded-xl border border-[#522327] bg-[#381a1c]/80 px-3.5 py-3 text-xs text-[#fca5a5]'
+            }
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#f87171]" />
+            <AlertCircle
+              className={
+                job.status === JobStatus.PARTIAL
+                  ? 'mt-0.5 h-4 w-4 shrink-0 text-[#fb923c]'
+                  : 'mt-0.5 h-4 w-4 shrink-0 text-[#f87171]'
+              }
+            />
             <span>{job.errorMessage}</span>
           </div>
         ) : null}

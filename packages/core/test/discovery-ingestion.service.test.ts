@@ -194,7 +194,11 @@ describe('DiscoveryIngestionService', () => {
 
     dedup.findOrCreateLead
       .mockResolvedValueOnce({ lead, isNew: true, matchedBy: null })
-      .mockResolvedValueOnce({ lead, isNew: false, matchedBy: 'GOOGLE_PLACE_ID' });
+      .mockResolvedValueOnce({
+        lead,
+        isNew: false,
+        matchedBy: 'GOOGLE_PLACE_ID',
+      });
 
     mock.leadSource.findFirst
       .mockResolvedValueOnce(null)
@@ -259,9 +263,7 @@ describe('DiscoveryIngestionService', () => {
     const summary = await service.ingest({
       searchJobId: 'job-1',
       provider: 'BRAVE_SEARCH',
-      businesses: [
-        makeBusiness({ externalId: null, sourceUrl: null }),
-      ],
+      businesses: [makeBusiness({ externalId: null, sourceUrl: null })],
       now: NOW,
     });
 
@@ -296,7 +298,11 @@ describe('DiscoveryIngestionService', () => {
 
   it('throws when the search job ID is missing', async () => {
     await expect(
-      service.ingest({ searchJobId: '  ', provider: 'GOOGLE_PLACES', businesses: [] })
+      service.ingest({
+        searchJobId: '  ',
+        provider: 'GOOGLE_PLACES',
+        businesses: [],
+      })
     ).rejects.toThrow(/search job id is required/i);
   });
 

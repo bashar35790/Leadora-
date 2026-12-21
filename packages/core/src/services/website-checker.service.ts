@@ -15,7 +15,12 @@ import {
   type SafeHttpProbeOptions,
   type SafeHttpProbeResult,
 } from './safe-http.service.js';
-import { cacheService, CACHE_KEYS, CACHE_TTL, type CachedWebsiteCheck } from './cache.service.js';
+import {
+  cacheService,
+  CACHE_KEYS,
+  CACHE_TTL,
+  type CachedWebsiteCheck,
+} from './cache.service.js';
 
 export const MAX_EVIDENCE_SNIPPET_LENGTH = 280;
 
@@ -409,7 +414,10 @@ export class WebsiteCheckerService {
 
     // Only cache when there's a single primary candidate URL
     const primaryCandidate = candidates[0];
-    const shouldCache = candidates.length === 1 && primaryCandidate !== undefined && !input.refresh;
+    const shouldCache =
+      candidates.length === 1 &&
+      primaryCandidate !== undefined &&
+      !input.refresh;
 
     if (shouldCache) {
       const cacheKey = CACHE_KEYS.websiteCheck(

@@ -16,10 +16,7 @@ export interface BraveQueryPlan {
 }
 
 function sanitizeTerm(value: string): string {
-  return value
-    .replace(/"/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return value.replace(/"/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function requireTerm(value: string, label: string): string {
@@ -66,7 +63,8 @@ export function buildBraveSearchQuery(input: BraveQueryInput): string {
   const keywords = collectKeywords(input.keywords);
   const exactMatch = input.exactMatch ?? true;
 
-  const configuredSite = input.site === undefined ? DEFAULT_SEARCH_SITE : input.site;
+  const configuredSite =
+    input.site === undefined ? DEFAULT_SEARCH_SITE : input.site;
   const site = configuredSite ? normalizeSite(configuredSite) : '';
 
   const configuredCountry =
@@ -94,7 +92,9 @@ export function buildBraveSearchQuery(input: BraveQueryInput): string {
   return parts.join(' ');
 }
 
-export function buildBraveSearchQueries(input: BraveQueryInput): BraveQueryPlan {
+export function buildBraveSearchQueries(
+  input: BraveQueryInput
+): BraveQueryPlan {
   return {
     facebook: buildBraveSearchQuery({
       ...input,

@@ -75,11 +75,13 @@ function makeLead(
   };
 }
 
-function createFakeSheetsApi(options: {
-  existingSheets?: string[];
-  headerValues?: unknown[][] | undefined;
-  title?: string;
-} = {}) {
+function createFakeSheetsApi(
+  options: {
+    existingSheets?: string[];
+    headerValues?: unknown[][] | undefined;
+    title?: string;
+  } = {}
+) {
   const existingSheets = options.existingSheets ?? ['Leads'];
   const get = vi.fn(async () => ({
     data: {

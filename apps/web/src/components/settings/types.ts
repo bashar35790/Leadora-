@@ -8,6 +8,8 @@ export interface ConnectionCheck {
 
 export interface SettingsProvidersStatus {
   gemini: ProviderStatus;
+  grok?: ProviderStatus;
+  openAiCompat?: ProviderStatus;
   braveSearch: ProviderStatus;
   googlePlaces: ProviderStatus;
   googleSheets: ProviderStatus;

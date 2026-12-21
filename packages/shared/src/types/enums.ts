@@ -19,6 +19,12 @@ export enum WebsiteStatus {
   UNKNOWN = 'UNKNOWN',
 }
 
+export enum QualificationStatus {
+  PENDING = 'PENDING',
+  QUALIFIED = 'QUALIFIED',
+  FAILED = 'FAILED',
+}
+
 export enum VerificationStatus {
   VERIFIED = 'VERIFIED',
   UNVERIFIED = 'UNVERIFIED',
@@ -48,6 +54,8 @@ export enum JobStatus {
   COMPLETED = 'COMPLETED',
   FAILED = 'FAILED',
   CANCELLED = 'CANCELLED',
+  /** A quota-exhausted provider was skipped; the job can be resumed next day. */
+  PARTIAL = 'PARTIAL',
 }
 
 export enum JobStage {

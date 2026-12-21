@@ -51,9 +51,7 @@ describe('canonicalizeFacebookUrl', () => {
     ).toBe('https://facebook.com/123456789012345');
 
     expect(
-      canonicalizeFacebookUrl(
-        'https://facebook.com/pages/123456789012345/'
-      )
+      canonicalizeFacebookUrl('https://facebook.com/pages/123456789012345/')
     ).toBe('https://facebook.com/123456789012345');
 
     expect(
@@ -68,9 +66,9 @@ describe('canonicalizeFacebookUrl', () => {
       canonicalizeFacebookUrl('https://facebook.com/pg/aarongbd/posts/')
     ).toBe('https://facebook.com/aarongbd');
 
-    expect(
-      canonicalizeFacebookUrl('https://facebook.com/pages/aarongbd')
-    ).toBe('https://facebook.com/aarongbd');
+    expect(canonicalizeFacebookUrl('https://facebook.com/pages/aarongbd')).toBe(
+      'https://facebook.com/aarongbd'
+    );
   });
 
   it('normalizes legacy profile.php?id= URLs into canonical IDs', () => {

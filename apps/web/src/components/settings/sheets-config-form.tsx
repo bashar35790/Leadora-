@@ -55,7 +55,8 @@ export function SheetsConfigForm() {
     mutationFn: (payload: {
       sheetsSpreadsheetId: string;
       sheetsDefaultSheetName: string;
-    }) => apiClient.put<AppSettingsDto, typeof payload>('/settings/app', payload),
+    }) =>
+      apiClient.put<AppSettingsDto, typeof payload>('/settings/app', payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['settings', 'app'] });
       toast.success('Google Sheets configuration saved');
@@ -226,8 +227,8 @@ export function SheetsConfigForm() {
               <p className="text-[11px] text-[#bbf7d0]">
                 {testResult.title
                   ? `Spreadsheet: ${testResult.title}`
-                  : testResult.message ??
-                    `Verified access to ${testResult.spreadsheetId}`}
+                  : (testResult.message ??
+                    `Verified access to ${testResult.spreadsheetId}`)}
               </p>
             </div>
           </div>

@@ -22,7 +22,11 @@ export async function login(
     const user = await validateCredentials(email, password);
 
     if (!user) {
-      throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
+      throw new AppError(
+        'Invalid email or password',
+        401,
+        'INVALID_CREDENTIALS'
+      );
     }
 
     const token = signAuthToken(user);

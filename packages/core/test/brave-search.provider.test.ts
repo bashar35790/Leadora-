@@ -196,9 +196,7 @@ describe('BraveSearchProvider', () => {
   it('retries rate-limited requests with backoff and then succeeds', async () => {
     const fetchImpl = vi
       .fn()
-      .mockResolvedValueOnce(
-        createResponse({}, 429, { 'retry-after': '0' })
-      )
+      .mockResolvedValueOnce(createResponse({}, 429, { 'retry-after': '0' }))
       .mockResolvedValueOnce(createResponse({ web: { results: [] } }));
 
     const sleep = vi.fn(async () => {});

@@ -49,7 +49,9 @@ function makeLead(overrides: Partial<Lead> = {}): Lead {
   } as Lead;
 }
 
-function makeCandidate(overrides: Partial<DedupCandidate> = {}): DedupCandidate {
+function makeCandidate(
+  overrides: Partial<DedupCandidate> = {}
+): DedupCandidate {
   return {
     businessName: 'Aarong Boutique',
     category: 'Clothing',

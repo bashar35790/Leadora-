@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { LeadStatus, WebsiteStatus } from '../types/enums.js';
+import {
+  LeadStatus,
+  QualificationStatus,
+  WebsiteStatus,
+} from '../types/enums.js';
 
 export const leadQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -9,6 +13,7 @@ export const leadQuerySchema = z.object({
   city: z.string().trim().optional(),
   minScore: z.coerce.number().int().min(0).max(100).optional(),
   status: z.nativeEnum(LeadStatus).optional(),
+  qualificationStatus: z.nativeEnum(QualificationStatus).optional(),
   websiteStatus: z.nativeEnum(WebsiteStatus).optional(),
   includeUnknown: z.coerce.boolean().default(false),
   sortBy: z
@@ -62,6 +67,7 @@ export const sheetsExportRequestSchema = z.object({
   minScore: z.coerce.number().int().min(0).max(100).optional(),
   status: z.nativeEnum(LeadStatus).optional(),
   websiteStatus: z.nativeEnum(WebsiteStatus).optional(),
+  qualificationStatus: z.nativeEnum(QualificationStatus).optional(),
   includeUnknown: z.boolean().default(false),
 });
 

@@ -1,12 +1,14 @@
-import type {
-  AiQualificationLeadContext,
-  AiQualificationProvider,
-  AiQualificationRequest,
-  AiQualificationResult,
-  OutreachLanguage,
+import {
+  validateProviderQualificationOutput,
+  type AiQualificationProvider,
+  type OutreachLanguage,
+  type QualificationInput,
+  type QualificationProviderOutput,
+  type QualificationSnippet,
 } from './ai.interface.js';
 
-export const MOCK_AI_PROVIDER_NAME = 'MOCK_AI';
+export const MOCK_AI_PROVIDER_NAME = 'mock';
+export const MOCK_AI_MODEL_NAME = 'mock';
 
 /** Maximum length of a stored evidence snippet. */
 export const MAX_MOCK_EVIDENCE_LENGTH = 180;
@@ -18,10 +20,6 @@ interface CategoryCatalog {
   readonly products: readonly string[];
 }
 
-/**
- * Category-aware product catalogs keep mock output realistic for the common
- * DokanMela verticals while still being fully deterministic.
- */
 const CATEGORY_CATALOGS: readonly CategoryCatalog[] = [
   {
     match: ['cloth', 'fashion', 'boutique', 'apparel', 'garment'],
@@ -77,10 +75,10 @@ const PRODUCT_CUES: readonly string[] = [
     'new arrivals',
     'shop',
     'store',
-    'পণ্য',
+    'পাঞ্জাবি',
+    'শাড়ি',
+    'কুর্তি',
     'কালেকশন',
-    'সংগ্রহ',
-    'নতুন ডিজাইন',
   ]),
 ];
 
@@ -97,12 +95,11 @@ const ORDERING_CUES: readonly string[] = [
   'cash on delivery',
   'অর্ডার',
   'কিনুন',
-  'কিনতে',
-  'ডেলিভারি',
-  'কার্ট',
+  'হোম ডেলিভারি',
+  'ক্যাশ অন ডেলিভারি',
 ];
 
-type EvidenceOrigin = 'WEBSITE' | 'FACEBOOK';
+type EvidenceOrigin = 'WEBSITE' | 'FACEBOOK' | 'PUBLIC';
 
 interface EvidenceSurface {
   origin: EvidenceOrigin;
@@ -124,7 +121,6 @@ function normalizeLanguage(value: OutreachLanguage): OutreachLanguage {
   if (!SUPPORTED_LANGUAGES.includes(value)) {
     throw new Error(`Unsupported outreach language: ${String(value)}`);
   }
-
   return value;
 }
 
@@ -132,17 +128,14 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Word-boundary match for ASCII cues; substring match for Bangla cues. */
 function containsCue(haystack: string, cue: string): boolean {
   const needle = cue.toLowerCase();
-
   if (/^[a-z0-9 ]+$/.test(needle)) {
     return new RegExp(
       `(?:^|[^a-z0-9])${escapeRegExp(needle)}(?:$|[^a-z0-9])`,
       'i'
     ).test(haystack);
   }
-
   return haystack.includes(needle);
 }
 
@@ -155,25 +148,18 @@ function firstMatchingCue(
       return cue;
     }
   }
-
   return null;
 }
 
-/**
- * Builds a readable snippet around the first matching cue so evidence reads
- * like a real page excerpt instead of an arbitrary prefix.
- */
 export function extractMockEvidenceSnippet(
   text: string,
   cues: readonly string[],
   maxLength: number = MAX_MOCK_EVIDENCE_LENGTH
 ): string | null {
   const normalized = normalizeText(text);
-
   if (!normalized) {
     return null;
   }
-
   const cue = firstMatchingCue(normalized, cues);
   const index = cue ? normalized.toLowerCase().indexOf(cue.toLowerCase()) : -1;
   const windowStart =
@@ -181,7 +167,6 @@ export function extractMockEvidenceSnippet(
   const window = normalized.slice(windowStart, windowStart + maxLength);
   const trimmed =
     window.length < normalized.length ? `${window.trim()}…` : window;
-
   return trimmed.trim();
 }
 
@@ -190,60 +175,51 @@ function resolveCatalog(category: string): readonly string[] {
   const catalog = CATEGORY_CATALOGS.find(entry =>
     entry.match.some(token => normalized.includes(token))
   );
-
   if (catalog) {
     return catalog.products;
   }
-
   const label = normalizeText(category) || 'Retail';
   return [`${label} products`, 'Featured collection', 'Seasonal offers'];
 }
 
-/**
- * Products turn up in evidence first; otherwise the category catalog is used as
- * a realistic fallback. Ordering is stable so re-runs never churn the output.
- */
 function identifyProducts(
   category: string,
   evidenceText: string | null
 ): string[] {
   const catalog = resolveCatalog(category);
-
   if (!evidenceText) {
     return catalog.slice(0, 4);
   }
-
   const mentioned = catalog.filter(product =>
     containsCue(evidenceText, product)
   );
   const remaining = catalog.filter(product => !mentioned.includes(product));
-
   return [...mentioned, ...remaining].slice(0, 4);
 }
 
-function collectEvidenceSurfaces(
-  lead: AiQualificationLeadContext
-): EvidenceSurface[] {
+function surfaceOrigin(source: string | null | undefined): EvidenceOrigin {
+  const normalized = (source ?? '').toUpperCase();
+  if (normalized.includes('FACEBOOK') || normalized.includes('META')) {
+    return 'FACEBOOK';
+  }
+  if (normalized.includes('WEBSITE') || normalized.includes('OSM')) {
+    return 'WEBSITE';
+  }
+  return 'PUBLIC';
+}
+
+function collectEvidenceSurfaces(input: QualificationInput): EvidenceSurface[] {
   const surfaces: EvidenceSurface[] = [];
-  const websiteText = normalizeText(lead.websiteEvidence);
-  const facebookText = normalizeText(lead.facebookEvidence);
-
-  if (websiteText) {
-    surfaces.push({
-      origin: 'WEBSITE',
-      text: websiteText,
-      url: normalizeText(lead.websiteUrl) || null,
-    });
+  for (const snippet of input.publicSnippets ?? []) {
+    const text = normalizeText(snippet.text);
+    if (text) {
+      surfaces.push({
+        origin: surfaceOrigin(snippet.source),
+        text,
+        url: normalizeText(snippet.sourceUrl) || null,
+      });
+    }
   }
-
-  if (facebookText) {
-    surfaces.push({
-      origin: 'FACEBOOK',
-      text: facebookText,
-      url: normalizeText(lead.facebookUrl) || null,
-    });
-  }
-
   return surfaces;
 }
 
@@ -253,16 +229,10 @@ function matchEvidence(
 ): MatchedEvidence | null {
   for (const surface of surfaces) {
     const snippet = extractMockEvidenceSnippet(surface.text, cues);
-
     if (snippet && firstMatchingCue(surface.text, cues)) {
-      return {
-        origin: surface.origin,
-        snippet,
-        url: surface.url,
-      };
+      return { origin: surface.origin, snippet, url: surface.url };
     }
   }
-
   return null;
 }
 
@@ -273,46 +243,41 @@ function formatList(
   if (items.length === 0) {
     return language === 'bn' ? 'পণ্যসমূহ' : 'products';
   }
-
   if (items.length === 1) {
     return items[0];
   }
-
   const conjunction = language === 'bn' ? 'এবং' : 'and';
-  return `${items.slice(0, -1).join(', ')} ${conjunction} ${
-    items[items.length - 1]
-  }`;
+  return `${items.slice(0, -1).join(', ')} ${conjunction} ${items[items.length - 1]}`;
 }
 
 function buildBusinessSummary(
-  lead: AiQualificationLeadContext,
+  input: QualificationInput,
   products: readonly string[],
   hasProductShowcase: boolean
 ): string {
-  const businessName = normalizeText(lead.businessName) || 'This business';
-  const category = normalizeText(lead.category) || 'retail';
-  const location = normalizeText(lead.location) || 'Bangladesh';
+  const businessName = normalizeText(input.businessName) || 'This business';
+  const category = normalizeText(input.category) || 'retail';
+  const location = normalizeText(input.location) || 'Bangladesh';
   const productText = hasProductShowcase
     ? `Public evidence highlights ${formatList(products.slice(0, 3), 'en')}.`
     : 'Public evidence does not clearly show a product catalog yet.';
-
   return `${businessName} is a ${category} business in ${location}. ${productText}`;
 }
 
 function buildFitPitch(
-  lead: AiQualificationLeadContext,
+  input: QualificationInput,
   products: readonly string[],
   language: OutreachLanguage
 ): string {
-  const businessName = normalizeText(lead.businessName) || 'this business';
-  const location = normalizeText(lead.location) || 'Bangladesh';
+  const businessName = normalizeText(input.businessName) || 'this business';
+  const location = normalizeText(input.location) || 'Bangladesh';
   const productText = formatList(products.slice(0, 3), language);
 
   if (language === 'bn') {
     return (
-      `দোকানমেলা ${businessName}-কে একটি প্রস্তুত অনলাইন স্টোরফ্রন্ট দিতে পারে, ` +
-      `যেখানে ${productText} সহজে প্রদর্শন করা যাবে, ফেসবুক ও ফোনে অর্ডার নেওয়া যাবে ` +
-      `এবং নিজস্ব ওয়েবসাইট বানানোর খরচ ছাড়াই ${location}-এর আরও ক্রেতার কাছে পৌঁছানো যাবে।`
+      `দোকানমেলা ${businessName}-কে একটি প্রস্তুত অনলাইন স্টোরফ্রন্ট দেয়, যেখানে ` +
+      `${productText} সহজে দেখানো ও অর্ডার নেওয়া যায় এবং ${location}-এর বেশি গ্রাহকের কাছে পৌঁছানো যায়। ` +
+      `নিজের ওয়েবসাইট বানানোর ঝামেলা ছাড়াই ফেসবুক ও ফোনে অর্ডার পরিচালনা করা যায়।`
     );
   }
 
@@ -323,75 +288,74 @@ function buildFitPitch(
   );
 }
 
-/**
- * Recommends an outreach channel using only contact details supplied in the
- * request, so the mock never invents a phone number or email address.
- */
 function buildRecommendedOutreach(
-  lead: AiQualificationLeadContext,
+  input: QualificationInput,
   language: OutreachLanguage
 ): string {
-  const businessName = normalizeText(lead.businessName) || 'the business';
-  const phone = normalizeText(lead.contactPhone);
-  const email = normalizeText(lead.contactEmail);
-  const facebookUrl = normalizeText(lead.facebookUrl);
-  const websiteUrl = normalizeText(lead.websiteUrl);
+  const businessName = normalizeText(input.businessName) || 'the business';
+  const phone = normalizeText(input.publicPhone);
+  const email = normalizeText(input.publicEmail);
+  const sourceUrls = (input.sourceUrls ?? []).map(url => normalizeText(url));
+  const facebookUrl = sourceUrls.find(url =>
+    /facebook\.com|fb\.com/i.test(url)
+  );
+  const websiteUrl = sourceUrls.find(
+    url => url && !/facebook\.com|fb\.com/i.test(url)
+  );
 
   if (phone) {
     return language === 'bn'
-      ? `${phone} নম্বরে হোয়াটসঅ্যাপে যোগাযোগ করে দোকানমেলার অনলাইন স্টোরফ্রন্ট ও অর্ডার ব্যবস্থাপনার সংক্ষিপ্ত ডেমো দেওয়ার প্রস্তাব দিন।`
+      ? `${phone} নম্বরে হোয়াটসঅ্যাপ করে ${businessName}-কে দোকানমেলার অনলাইন স্টোরফ্রন্ট ও অর্ডার ব্যবস্থাপনার একটি সংক্ষিপ্ত ডেমো দিন।`
       : `Send a WhatsApp message to ${phone} introducing DokanMela's online storefront and offer a short demo of its order management.`;
   }
-
   if (email) {
     return language === 'bn'
-      ? `${email} ঠিকানায় ইমেইল করে দোকানমেলার স্টোরফ্রন্ট সুবিধা এবং একটি সংক্ষিপ্ত ডেমো তুলে ধরুন।`
+      ? `${email} ঠিকানায় ${businessName}-কে দোকানমেলার স্টোরফ্রন্ট ও একটি সংক্ষিপ্ত ডেমোর প্রস্তাব পাঠান।`
       : `Email ${email} with a short introduction to DokanMela's storefront and a demo offer.`;
   }
-
   if (facebookUrl) {
     return language === 'bn'
-      ? `${businessName}-এর ফেসবুক পেজ (${facebookUrl}) ইনবক্সে দোকানমেলার অনলাইন স্টোরফ্রন্ট ও অর্ডার সুবিধা সম্পর্কে বার্তা দিন।`
+      ? `ফেসবুকে ${facebookUrl} পাতায় ${businessName}-কে দোকানমেলার অনলাইন স্টোরফ্রন্ট ও অর্ডার সুবিধা সম্পর্কে বার্তা পাঠান।`
       : `Message ${businessName} at ${facebookUrl} on Facebook to introduce DokanMela's online storefront and ordering features.`;
   }
-
   if (websiteUrl) {
     return language === 'bn'
-      ? `${businessName}-এর ওয়েবসাইটের (${websiteUrl}) যোগাযোগ ফর্ম বা পাবলিক ইমেইলের মাধ্যমে দোকানমেলার স্টোরফ্রন্ট সুবিধা জানান।`
+      ? `${websiteUrl} ওয়েবসাইটের প্রকাশ্য যোগাযোগমাধ্যমে ${businessName}-কে দোকানমেলার স্টোরফ্রন্ট সম্পর্কে জানান।`
       : `Use the public contact form or email on ${businessName}'s website (${websiteUrl}) to introduce DokanMela's storefront.`;
   }
-
   return language === 'bn'
-    ? `পাবলিক অনলাইন প্রোফাইল খুঁজে ${businessName}-এর সাথে যোগাযোগ করুন এবং দোকানমেলার স্টোরফ্রন্ট সুবিধা সম্পর্কে জানান।`
+    ? `${businessName}-এর জন্য একটি প্রকাশ্য অনলাইন প্রোফাইল খুঁজে দোকানমেলার স্টোরফ্রন্ট ও অর্ডার সুবিধা সম্পর্কে জানান।`
     : `Find a public online profile for ${businessName}, then introduce DokanMela's storefront and ordering features.`;
 }
 
 /**
  * Deterministic, offline AI qualification provider used when
- * `USE_MOCK_PROVIDERS=true`.
- *
- * It produces the same structured shape as the live Gemini provider, including
- * evidence snippets and URLs, bilingual sales copy, and an outreach channel
- * chosen strictly from the supplied lead context.
+ * `USE_MOCK_PROVIDERS=true`. Implements the same unified `qualify(input)`
+ * contract and shared Zod validation as live providers.
  */
 export class MockAiQualificationProvider implements AiQualificationProvider {
   readonly name = MOCK_AI_PROVIDER_NAME;
+  readonly providerName = MOCK_AI_PROVIDER_NAME;
+  readonly modelName = MOCK_AI_MODEL_NAME;
 
-  async qualify(input: AiQualificationRequest): Promise<AiQualificationResult> {
+  async qualify(
+    input: QualificationInput
+  ): Promise<QualificationProviderOutput> {
     const language = normalizeLanguage(input.outreachLanguage);
-    const lead = input.lead ?? ({} as AiQualificationLeadContext);
-
-    const surfaces = collectEvidenceSurfaces(lead);
+    const surfaces = collectEvidenceSurfaces(input);
     const productEvidence = matchEvidence(surfaces, PRODUCT_CUES);
     const orderingEvidence = matchEvidence(surfaces, ORDERING_CUES);
     const combinedEvidence =
       surfaces.map(surface => surface.text).join(' ') || null;
-
-    const products = identifyProducts(lead.category, combinedEvidence);
+    const products = identifyProducts(input.category ?? '', combinedEvidence);
     const hasProductShowcase = productEvidence !== null;
 
-    return {
-      businessSummary: buildBusinessSummary(lead, products, hasProductShowcase),
+    const draft = {
+      businessSummary: buildBusinessSummary(
+        input,
+        products,
+        hasProductShowcase
+      ),
       identifiedProducts: products,
       hasProductShowcase,
       productEvidenceSnippet: productEvidence?.snippet ?? null,
@@ -399,22 +363,40 @@ export class MockAiQualificationProvider implements AiQualificationProvider {
       hasOnlineOrdering: orderingEvidence !== null,
       orderingEvidenceSnippet: orderingEvidence?.snippet ?? null,
       orderingEvidenceUrl: orderingEvidence?.url ?? null,
-      dokanMelaFitPitch: buildFitPitch(lead, products, language),
-      recommendedOutreach: buildRecommendedOutreach(lead, language),
+      dokanMelaFitPitch: buildFitPitch(input, products, language),
+      recommendedOutreach: buildRecommendedOutreach(input, language),
       outreachLanguage: language,
-      rawModelResponse: {
+    };
+
+    return validateProviderQualificationOutput(
+      draft,
+      input,
+      this.name,
+      MOCK_AI_MODEL_NAME,
+      {
         mock: true,
         provider: MOCK_AI_PROVIDER_NAME,
+        model: MOCK_AI_MODEL_NAME,
         language,
         hasProductShowcase,
         hasOnlineOrdering: orderingEvidence !== null,
         evidenceSources: surfaces.map(surface => surface.origin),
-      },
-    };
+      }
+    );
   }
 }
 
-/** Convenience factory mirroring the other mock provider modules. */
 export function createMockAiProvider(): MockAiQualificationProvider {
   return new MockAiQualificationProvider();
+}
+
+/** Type guard used by tests and legacy callers. */
+export function isQualificationSnippet(
+  value: unknown
+): value is QualificationSnippet {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { text?: unknown }).text === 'string'
+  );
 }

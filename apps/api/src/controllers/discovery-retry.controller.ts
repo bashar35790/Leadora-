@@ -86,10 +86,13 @@ export async function retryDiscoverySearchJob(
       return;
     }
 
-    if (existingJob.status !== JobStatus.FAILED) {
+    if (
+      existingJob.status !== JobStatus.FAILED &&
+      existingJob.status !== JobStatus.PARTIAL
+    ) {
       next(
         new AppError(
-          'Only failed search jobs can be retried',
+          'Only failed or partial search jobs can be retried',
           409,
           'JOB_NOT_RETRYABLE'
         )

@@ -17,10 +17,7 @@ import {
 
 const NOW = new Date('2026-12-13T18:10:00.000Z');
 
-function makeLead(
-  id: string,
-  businessName: string
-): ExportableLeadRecord {
+function makeLead(id: string, businessName: string): ExportableLeadRecord {
   return {
     id,
     businessName,
@@ -220,9 +217,9 @@ describe('ExportHistoryService', () => {
     expect(firstExport.exportHistory?.totalExported).toBe(2);
     expect(firstExport.exportHistory?.exportedLeads).toHaveLength(2);
     // 1 header row + 2 data rows
-    expect(sheetsService.getMockSheetRows('sheet-dhaka-1', 'Leads')).toHaveLength(
-      3
-    );
+    expect(
+      sheetsService.getMockSheetRows('sheet-dhaka-1', 'Leads')
+    ).toHaveLength(3);
 
     // Export 2: overlapping set [lead-1, lead-2, lead-3] -> only lead-3 exported
     const secondExport = await historyService.executeTrackedSheetsExport({
@@ -237,9 +234,9 @@ describe('ExportHistoryService', () => {
     expect(secondExport.exportedLeadIds).toEqual(['lead-3']);
     expect(secondExport.skippedLeadIds).toEqual(['lead-1', 'lead-2']);
     expect(secondExport.totalExported).toBe(1);
-    expect(sheetsService.getMockSheetRows('sheet-dhaka-1', 'Leads')).toHaveLength(
-      4
-    );
+    expect(
+      sheetsService.getMockSheetRows('sheet-dhaka-1', 'Leads')
+    ).toHaveLength(4);
 
     // Export 3: same lead set with no new leads -> completely filtered out
     const thirdExport = await historyService.executeTrackedSheetsExport({

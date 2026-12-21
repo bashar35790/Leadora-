@@ -2,6 +2,7 @@ import {
   Role,
   LeadStatus,
   WebsiteStatus,
+  QualificationStatus,
   VerificationStatus,
   ContactType,
   JobType,
@@ -105,6 +106,9 @@ export interface AiQualificationDto {
   dokanMelaFitPitch: string;
   recommendedOutreach: string;
   outreachLanguage: string;
+  providerName?: string | null;
+  modelName?: string | null;
+  evidenceHash?: string | null;
   rawModelResponse?: Record<string, unknown> | null;
   qualifiedAt: Date | string;
 }
@@ -140,6 +144,10 @@ export interface LeadDto {
   city?: string | null;
   status: LeadStatus;
   firstDiscoveredByJobId?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  osmId?: string | null;
+  qualificationStatus: QualificationStatus;
   facebookUrl?: string | null;
   facebookPageId?: string | null;
   hasActiveFacebook: boolean;

@@ -6,6 +6,7 @@ import type {
   SearchJobLead,
 } from '@dokanmela/db';
 import { prisma as defaultPrisma } from '@dokanmela/db';
+import { OSM_ATTRIBUTION_TEXT } from '@dokanmela/shared';
 import type { DiscoveredBusiness } from '../providers/discovery/discovery.interface.js';
 import {
   DedupService,
@@ -175,6 +176,18 @@ export class DiscoveryIngestionService {
         clean(business.location) ?? clean(business.address) ?? 'Bangladesh',
       address: clean(business.address),
       city: clean(business.city),
+      latitude:
+        typeof business.latitude === 'number' &&
+        Number.isFinite(business.latitude)
+          ? business.latitude
+          : null,
+      longitude:
+        typeof business.longitude === 'number' &&
+        Number.isFinite(business.longitude)
+          ? business.longitude
+          : null,
+      osmId: clean(business.osmId),
+      googlePlaceId: clean(business.googlePlaceId),
       facebookUrl: clean(business.facebookUrl),
       hasActiveFacebook: Boolean(clean(business.facebookUrl)),
       websiteUrl: clean(business.websiteUrl),
@@ -292,9 +305,27 @@ export class DiscoveryIngestionService {
       externalId,
       businessName: clean(business.businessName),
       category: clean(business.category),
+      location: clean(business.location),
       city: clean(business.city),
+      osmId: clean(business.osmId),
+      latitude:
+        typeof business.latitude === 'number' &&
+        Number.isFinite(business.latitude)
+          ? business.latitude
+          : null,
+      longitude:
+        typeof business.longitude === 'number' &&
+        Number.isFinite(business.longitude)
+          ? business.longitude
+          : null,
       hasWebsiteCandidate: Boolean(clean(business.websiteUrl)),
       hasFacebookPresence: Boolean(clean(business.facebookUrl)),
+      ...(provider === 'OSM'
+        ? {
+            attribution: OSM_ATTRIBUTION_TEXT,
+            attributionUrl: 'https://www.openstreetmap.org/copyright',
+          }
+        : {}),
       ...extra,
     };
   }

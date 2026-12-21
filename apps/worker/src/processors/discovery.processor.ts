@@ -3,16 +3,18 @@ import {
   ContactExtractorService,
   ContactVerificationService,
   DiscoveryIngestionService,
-  GooglePlacesProvider,
-  MockDiscoveryProvider,
+  DiscoveryOrchestrator,
+  ProviderQuota,
   ScoringService,
   WebsiteCheckerService,
   canonicalizeFacebookUrl,
-  createProviderFactory,
-  hasGooglePlacesApiKey,
-  providerEnvironmentFromProcessEnv,
+  createConfiguredDiscoveryProviders,
+  createConfiguredPlacesVerifier,
+  isRetryableQualificationError,
+  resolveOutreachLanguage,
   type DiscoveryProvider,
   type OutreachLanguage,
+  type PlacesVerifier,
   type WebsiteCheckResult,
 } from '@dokanmela/core';
 import {
@@ -37,6 +39,7 @@ import { buildDiscoveryJobId } from '../utils/job-id.js';
 export interface DiscoveryJobPayload {
   searchJobId: string;
   bullmqJobId?: string;
+  runNumber?: number;
 }
 
 export interface DiscoveryProcessorResult {
@@ -45,11 +48,21 @@ export interface DiscoveryProcessorResult {
   totalFound: number;
   qualifiedCount: number;
   stage: JobStage;
+  status: JobStatus;
+  partial: boolean;
+  skippedProviders: string[];
 }
 
 export interface DiscoveryProcessorDependencies {
   client?: PrismaClient;
+  /** Legacy single provider injection (wrapped by the orchestrator). */
   discoveryProvider?: DiscoveryProvider;
+  /** Explicit ordered discovery providers (OSM, Brave, mock, ...). */
+  discoveryProviders?: readonly DiscoveryProvider[];
+  /** Explicit orchestrator injection (tests). */
+  orchestrator?: DiscoveryOrchestrator;
+  quota?: ProviderQuota | null;
+  placesVerifier?: PlacesVerifier | null;
   ingestionService?: DiscoveryIngestionService;
   websiteChecker?: Pick<WebsiteCheckerService, 'check'>;
   contactExtractor?: ContactExtractorService;
@@ -87,27 +100,6 @@ function toSharedWebsiteStatus(status: WebsiteStatus): SharedWebsiteStatus {
   }
 }
 
-function resolveDefaultDiscoveryProvider(
-  env: NodeJS.ProcessEnv
-): DiscoveryProvider {
-  const providerEnv = providerEnvironmentFromProcessEnv(env);
-  const factory = createProviderFactory(
-    {
-      discovery: {
-        createMock: () => new MockDiscoveryProvider(),
-        createReal: () =>
-          new GooglePlacesProvider({
-            apiKey: providerEnv.googlePlacesApiKey ?? '',
-          }),
-        isRealConfigured: hasGooglePlacesApiKey,
-      },
-    },
-    providerEnv
-  );
-
-  return factory.createDiscoveryProvider();
-}
-
 function collectMetadataEvidenceStrings(metadata: unknown): string[] {
   if (!metadata || typeof metadata !== 'object') {
     return [];
@@ -118,7 +110,17 @@ function collectMetadataEvidenceStrings(metadata: unknown): string[] {
     metadata as Record<string, unknown>
   )) {
     if (
-      ['id', 'externalId', 'placeId', 'provider', 'sourceUrl'].includes(key)
+      [
+        'id',
+        'externalId',
+        'placeId',
+        'provider',
+        'sourceUrl',
+        'osmId',
+        'osmType',
+        'attribution',
+        'attributionUrl',
+      ].includes(key)
     ) {
       continue;
     }
@@ -131,7 +133,8 @@ function collectMetadataEvidenceStrings(metadata: unknown): string[] {
 
 export class DiscoveryProcessor {
   private readonly client: PrismaClient;
-  private readonly discoveryProvider: DiscoveryProvider;
+  private readonly orchestrator: DiscoveryOrchestrator;
+  private readonly discoveryProviders: readonly DiscoveryProvider[];
   private readonly ingestionService: DiscoveryIngestionService;
   private readonly websiteChecker: Pick<WebsiteCheckerService, 'check'>;
   private readonly contactExtractor: ContactExtractorService;
@@ -143,10 +146,39 @@ export class DiscoveryProcessor {
   constructor(deps: DiscoveryProcessorDependencies = {}) {
     const env = deps.env ?? process.env;
     this.client = deps.client ?? defaultPrisma;
-    this.discoveryProvider =
-      deps.discoveryProvider ?? resolveDefaultDiscoveryProvider(env);
     this.ingestionService =
       deps.ingestionService ?? new DiscoveryIngestionService(this.client);
+
+    const quota =
+      deps.quota !== undefined
+        ? deps.quota
+        : new ProviderQuota({ client: this.client, env });
+
+    if (deps.orchestrator) {
+      this.orchestrator = deps.orchestrator;
+      this.discoveryProviders =
+        deps.discoveryProviders ??
+        (deps.discoveryProvider ? [deps.discoveryProvider] : []);
+    } else {
+      const providers =
+        deps.discoveryProviders ??
+        (deps.discoveryProvider
+          ? [deps.discoveryProvider]
+          : createConfiguredDiscoveryProviders(env, { quota }));
+      this.discoveryProviders = providers;
+      const verifier =
+        deps.placesVerifier !== undefined
+          ? deps.placesVerifier
+          : createConfiguredPlacesVerifier(env, { quota: null });
+
+      this.orchestrator = new DiscoveryOrchestrator({
+        client: this.client,
+        quota,
+        ingestion: this.ingestionService,
+        verifier: verifier ?? null,
+      });
+    }
+
     this.websiteChecker = deps.websiteChecker ?? new WebsiteCheckerService();
     this.contactExtractor =
       deps.contactExtractor ?? new ContactExtractorService();
@@ -214,31 +246,30 @@ export class DiscoveryProcessor {
     });
 
     try {
-      // Stage 1: DISCOVERING
+      // Stage 1: DISCOVERING (OSM / Brave / mock via orchestrator + dedup).
       await updateProgress(JobStage.DISCOVERING, 10, { startedAt: now });
 
-      const discoveryResult = await this.discoveryProvider.search({
+      const orchestration = await this.orchestrator.run({
+        searchJobId,
         category: searchJob.category,
         location: searchJob.location,
         keywords: searchJob.keywords,
         limit: searchJob.leadLimit,
-      });
-
-      const ingestionSummary = await this.ingestionService.ingest({
-        searchJobId,
-        provider: discoveryResult.provider,
-        businesses: discoveryResult.businesses,
+        providers: this.discoveryProviders,
         now,
+        // The processor owns the final status so partial markers are not
+        // cleared by subsequent stage updates.
+        updateJobStatus: false,
       });
 
       await updateProgress(JobStage.DISCOVERING, 35, {
-        totalFound: ingestionSummary.processed,
+        totalFound: orchestration.processed,
       });
 
-      // Stage 2: VERIFYING
+      // Stage 2: VERIFYING (independent website verification).
       await updateProgress(JobStage.VERIFYING, 45);
 
-      const leads = ingestionSummary.results.map(item => item.lead);
+      const leads = orchestration.leads;
       const verifyResults = new Map<string, WebsiteCheckResult>();
 
       for (const lead of leads) {
@@ -248,40 +279,41 @@ export class DiscoveryProcessor {
 
       await updateProgress(JobStage.VERIFYING, 60);
 
-      // Stage 3: EXTRACTING
+      // Stage 3: EXTRACTING.
       await updateProgress(JobStage.EXTRACTING, 65);
 
-      for (const item of ingestionSummary.results) {
+      for (const lead of leads) {
+        const business =
+          orchestration.businesses.find(
+            item =>
+              item.businessName === lead.businessName ||
+              (item.facebookUrl &&
+                canonicalizeFacebookUrl(item.facebookUrl) === lead.facebookUrl)
+          ) ?? null;
+
         await this.extractContactsForLead(
-          item.lead,
-          discoveryResult.businesses.find(
-            b =>
-              b.businessName === item.lead.businessName ||
-              (b.facebookUrl &&
-                canonicalizeFacebookUrl(b.facebookUrl) ===
-                  item.lead.facebookUrl)
-          )?.metadata ?? null,
+          lead,
+          (business?.metadata as Record<string, unknown> | null) ?? null,
           now
         );
       }
 
       await updateProgress(JobStage.EXTRACTING, 75);
 
-      // Stage 4: QUALIFYING
+      // Stage 4: QUALIFYING.
       await updateProgress(JobStage.QUALIFYING, 80);
 
       const outreachLanguage = await this.resolveDefaultOutreachLanguage();
       let qualifiedCount = 0;
 
-      for (const item of ingestionSummary.results) {
+      for (const lead of leads) {
         const verifiedStatus =
-          (verifyResults.get(item.lead.id)?.status as
-            WebsiteStatus | undefined) ??
-          (item.lead.websiteStatus as WebsiteStatus);
+          (verifyResults.get(lead.id)?.status as WebsiteStatus | undefined) ??
+          (lead.websiteStatus as WebsiteStatus);
 
         const eligible = await this.isEligibleForQualification(
           searchJob,
-          item.lead,
+          lead,
           verifiedStatus
         );
 
@@ -289,29 +321,42 @@ export class DiscoveryProcessor {
           continue;
         }
 
-        await this.qualifyAndScoreLead(
-          item.lead,
+        const qualified = await this.qualifyAndScoreLead(
+          lead,
           verifiedStatus,
           outreachLanguage,
           now
         );
-        qualifiedCount += 1;
+        if (qualified) {
+          qualifiedCount += 1;
+        }
       }
 
       await updateProgress(JobStage.QUALIFYING, 95, { qualifiedCount });
 
-      // Stage 5: DONE
+      // Stage 5: DONE / PARTIAL.
       const completedAt = context.now ?? new Date();
+      const partial = orchestration.partial;
+      const skippedProviders = orchestration.skippedProviders.map(
+        item => item.provider
+      );
+      const finalStatus = partial ? JobStatus.PARTIAL : JobStatus.COMPLETED;
+      const partialMessage = partial
+        ? `Provider quota exhausted; skipped ${Array.from(
+            new Set(skippedProviders)
+          ).join(', ')}. Resumable after daily quota reset.`
+        : null;
+
       await this.client.searchJob.update({
         where: { id: searchJobId },
         data: {
-          status: JobStatus.COMPLETED,
+          status: finalStatus,
           stage: JobStage.DONE,
           progress: 100,
-          totalFound: ingestionSummary.processed,
+          totalFound: orchestration.processed,
           qualifiedCount,
           completedAt,
-          errorMessage: null,
+          errorMessage: partialMessage,
         },
       });
       await context.reportProgress?.(100);
@@ -324,10 +369,13 @@ export class DiscoveryProcessor {
 
       return {
         searchJobId,
-        provider: discoveryResult.provider,
-        totalFound: ingestionSummary.processed,
+        provider: orchestration.provider,
+        totalFound: orchestration.processed,
         qualifiedCount,
         stage: JobStage.DONE,
+        status: finalStatus,
+        partial,
+        skippedProviders,
       };
     } catch (error) {
       const errorMessage =
@@ -453,7 +501,11 @@ export class DiscoveryProcessor {
       select: { value: true },
     });
 
-    return setting?.value === 'en' ? 'en' : 'bn';
+    return resolveOutreachLanguage(
+      undefined,
+      null,
+      typeof setting?.value === 'string' ? setting.value : null
+    );
   }
 
   private async isEligibleForQualification(
@@ -500,7 +552,7 @@ export class DiscoveryProcessor {
     websiteStatus: WebsiteStatus,
     outreachLanguage: OutreachLanguage,
     now: Date
-  ): Promise<void> {
+  ): Promise<boolean> {
     const contacts = await this.client.leadContact.findMany({
       where: { leadId: lead.id },
     });
@@ -509,58 +561,71 @@ export class DiscoveryProcessor {
       where: { leadId: lead.id },
     });
 
-    const evidenceLines = sources.flatMap(source =>
-      collectMetadataEvidenceStrings(source.metadata)
+    const hasPublicPhone =
+      Boolean(lead.normalizedPhone) ||
+      contacts.some(
+        contact =>
+          (contact.type === ContactType.PHONE ||
+            contact.type === ContactType.WHATSAPP) &&
+          contact.verificationStatus !== VerificationStatus.INVALID
+      );
+    const hasPublicEmail = contacts.some(
+      contact =>
+        contact.type === ContactType.EMAIL &&
+        contact.verificationStatus !== VerificationStatus.INVALID
     );
 
-    const phoneContact =
-      lead.normalizedPhone ||
-      contacts.find(
-        c =>
-          (c.type === ContactType.PHONE || c.type === ContactType.WHATSAPP) &&
-          c.verificationStatus !== VerificationStatus.INVALID
-      )?.value ||
-      null;
+    let qualification: {
+      hasProductShowcase: boolean;
+      productEvidenceSnippet: string | null;
+      hasOnlineOrdering: boolean;
+      orderingEvidenceSnippet: string | null;
+    } | null = null;
 
-    const emailContact =
-      contacts.find(
-        c =>
-          c.type === ContactType.EMAIL &&
-          c.verificationStatus !== VerificationStatus.INVALID
-      )?.value || null;
+    try {
+      const outcome = await this.qualificationService.qualifyLead({
+        leadId: lead.id,
+        leadRecord: {
+          ...lead,
+          websiteStatus,
+          contacts,
+          sources,
+        },
+        websiteStatus,
+        hasPublicPhone,
+        outreachLanguage,
+        now,
+      });
 
-    const outcome = await this.qualificationService.qualifyLead({
-      leadId: lead.id,
-      lead: {
-        businessName: lead.businessName,
-        category: lead.category,
-        location: lead.location,
-        city: lead.city,
-        facebookUrl: lead.facebookUrl,
-        websiteUrl: lead.websiteUrl,
-        facebookEvidence: evidenceLines.join('\n'),
-        websiteEvidence: '',
-        contactPhone: phoneContact,
-        contactEmail: emailContact,
-      },
-      outreachLanguage,
-      now,
-    });
+      qualification = {
+        hasProductShowcase: outcome.qualification.hasProductShowcase,
+        productEvidenceSnippet: outcome.qualification.productEvidenceSnippet,
+        hasOnlineOrdering: outcome.qualification.hasOnlineOrdering,
+        orderingEvidenceSnippet: outcome.qualification.orderingEvidenceSnippet,
+      };
+    } catch (error) {
+      // A pre-filter rejection or retryable all-provider failure is recorded
+      // on the lead by the qualification service; discovery continues so one
+      // lead cannot fail the whole search job.
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(
+        `[DISCOVERY_QUALIFICATION] Lead ${lead.id} not qualified: ${message}${
+          isRetryableQualificationError(error) ? ' (retryable)' : ''
+        }`
+      );
+    }
 
     await this.scoringService.scoreLead({
       leadId: lead.id,
       hasActiveFacebook: lead.hasActiveFacebook,
       websiteStatus: toSharedWebsiteStatus(websiteStatus),
-      hasPublicPhone: Boolean(phoneContact),
-      hasPublicEmail: Boolean(emailContact),
-      aiQualification: {
-        hasProductShowcase: outcome.qualification.hasProductShowcase,
-        productEvidenceSnippet: outcome.qualification.productEvidenceSnippet,
-        hasOnlineOrdering: outcome.qualification.hasOnlineOrdering,
-        orderingEvidenceSnippet: outcome.qualification.orderingEvidenceSnippet,
-      },
+      hasPublicPhone,
+      hasPublicEmail,
+      aiQualification: qualification,
       now,
     });
+
+    return qualification !== null;
   }
 }
 

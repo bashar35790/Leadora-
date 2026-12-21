@@ -139,9 +139,7 @@ export function ApiHealthPills() {
           </div>
           <CardDescription className="mt-1">
             Live connectivity for infrastructure and third-party providers.
-            {status
-              ? ` Checked at ${formatCheckedAt(status.timestamp)}.`
-              : ''}
+            {status ? ` Checked at ${formatCheckedAt(status.timestamp)}.` : ''}
           </CardDescription>
         </div>
 
@@ -217,10 +215,20 @@ export function ApiHealthPills() {
                 <Sparkles className="h-3.5 w-3.5" />
                 Providers
               </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                 <HealthPill
                   name="Gemini AI"
                   {...providerMeta(status.providers.gemini)}
+                />
+                <HealthPill
+                  name="xAI Grok"
+                  {...providerMeta(status.providers.grok ?? 'not_configured')}
+                />
+                <HealthPill
+                  name="OpenAI Compatible"
+                  {...providerMeta(
+                    status.providers.openAiCompat ?? 'not_configured'
+                  )}
                 />
                 <HealthPill
                   name="Brave Search"

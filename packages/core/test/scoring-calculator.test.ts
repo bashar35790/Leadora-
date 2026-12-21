@@ -174,20 +174,30 @@ describe('Lead scoring calculator matrix (Task 5.8)', () => {
       async (args: {
         where: { id: string };
         data: {
-          totalScore: number;
-          scoreBreakdown: {
+          qualificationStatus?: string;
+          totalScore?: number;
+          scoreBreakdown?: {
             upsert: { create: Record<string, unknown> };
           };
         };
-      }) => ({
-        id: args.where.id,
-        totalScore: args.data.totalScore,
-        scoreBreakdown: {
-          id: 'score-1',
-          leadId: args.where.id,
-          ...args.data.scoreBreakdown.upsert.create,
-        },
-      })
+      }) => {
+        if (!args.data.scoreBreakdown) {
+          return {
+            id: args.where.id,
+            qualificationStatus: args.data.qualificationStatus,
+            scoreBreakdown: null,
+          };
+        }
+        return {
+          id: args.where.id,
+          totalScore: args.data.totalScore,
+          scoreBreakdown: {
+            id: 'score-1',
+            leadId: args.where.id,
+            ...args.data.scoreBreakdown.upsert.create,
+          },
+        };
+      }
     );
 
     const mockPrisma = {
@@ -218,6 +228,7 @@ describe('Lead scoring calculator matrix (Task 5.8)', () => {
         facebookUrl: 'https://facebook.com/ruposhifashion',
         facebookEvidence:
           'New Eid saree and kurti collection available. Inbox us for cash on delivery across Bangladesh.',
+        contactPhone: '+8801712345678',
       },
       outreachLanguage: 'bn',
       now: NOW,
@@ -237,7 +248,11 @@ describe('Lead scoring calculator matrix (Task 5.8)', () => {
     expect(persistedScore.totalScore).toBe(85);
     expect(persistedScore.productActivityScore).toBe(10);
     expect(persistedScore.onlineOrderingScore).toBe(10);
-    expect(updateLead).toHaveBeenCalledTimes(1);
+    const scoreUpdates = updateLead.mock.calls.filter(
+      call => call[0].data.scoreBreakdown !== undefined
+    );
+    expect(scoreUpdates).toHaveLength(1);
+    expect(scoreUpdates[0][0].data.totalScore).toBe(85);
   });
 
   it('rejects empty lead IDs and invalid calculation dates', async () => {

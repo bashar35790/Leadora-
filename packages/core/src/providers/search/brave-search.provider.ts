@@ -1,3 +1,4 @@
+import type { ProviderQuota } from '../../services/provider-quota.service.js';
 import type {
   WebSearchCandidateLink,
   WebSearchInput,
@@ -23,12 +24,7 @@ const DEFAULT_MIN_REQUEST_INTERVAL_MS = 1000;
 const URL_PATTERN =
   /(?:https?:\/\/)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,})(?::\d{2,5})?(?:\/[^\s"'<>()]*)?/gi;
 
-const FACEBOOK_HOSTS = new Set([
-  'facebook.com',
-  'fb.com',
-  'fb.me',
-  'fb.watch',
-]);
+const FACEBOOK_HOSTS = new Set(['facebook.com', 'fb.com', 'fb.me', 'fb.watch']);
 
 const HTML_ENTITY_MAP: Record<string, string> = {
   amp: '&',
@@ -78,6 +74,7 @@ export interface BraveSearchProviderOptions {
   minRequestIntervalMs?: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  quota?: ProviderQuota | null;
 }
 
 export class BraveSearchError extends Error {
@@ -103,7 +100,10 @@ export function clampBraveSearchCount(value: number | undefined): number {
 }
 
 export function isFacebookDomain(hostname: string): boolean {
-  const normalized = hostname.trim().toLowerCase().replace(/^www\./, '');
+  const normalized = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
 
   for (const host of FACEBOOK_HOSTS) {
     if (normalized === host || normalized.endsWith(`.${host}`)) {
@@ -146,9 +146,7 @@ function trimTrailingPunctuation(value: string): string {
   return value.replace(/[.,;:!?)\]}>'"]+$/, '');
 }
 
-function normalizeCandidate(
-  rawValue: string
-): WebSearchCandidateLink | null {
+function normalizeCandidate(rawValue: string): WebSearchCandidateLink | null {
   const trimmed = trimTrailingPunctuation(rawValue.trim());
 
   if (!trimmed || trimmed.includes('@')) {
@@ -263,10 +261,7 @@ export function parseBraveSearchResponse(
         snippet: description || null,
         domain: primary?.domain ?? null,
         isFacebook: primary?.isFacebook ?? false,
-        candidates: collectCandidates(
-          rawUrl,
-          `${title} ${description}`.trim()
-        ),
+        candidates: collectCandidates(rawUrl, `${title} ${description}`.trim()),
       },
     ];
   });
@@ -291,11 +286,7 @@ export function buildBraveSearchRequest(
   );
   url.searchParams.set(
     'search_lang',
-    (
-      input.language ??
-      options.language ??
-      DEFAULT_SEARCH_LANGUAGE
-    )
+    (input.language ?? options.language ?? DEFAULT_SEARCH_LANGUAGE)
       .trim()
       .toLowerCase()
   );
@@ -348,6 +339,7 @@ export class BraveSearchProvider implements WebSearchProvider {
   private readonly minRequestIntervalMs: number;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly now: () => number;
+  private readonly quota: ProviderQuota | null;
 
   private lastRequestAt = 0;
   private rateLimitChain: Promise<void> = Promise.resolve();
@@ -365,7 +357,10 @@ export class BraveSearchProvider implements WebSearchProvider {
     this.country = options.country ?? DEFAULT_COUNTRY;
     this.language = options.language ?? DEFAULT_SEARCH_LANGUAGE;
     this.maxRetries = Math.max(options.maxRetries ?? DEFAULT_MAX_RETRIES, 0);
-    this.baseDelayMs = Math.max(options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS, 0);
+    this.baseDelayMs = Math.max(
+      options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS,
+      0
+    );
     this.maxDelayMs = Math.max(
       options.maxDelayMs ?? DEFAULT_MAX_DELAY_MS,
       this.baseDelayMs
@@ -376,6 +371,7 @@ export class BraveSearchProvider implements WebSearchProvider {
     );
     this.sleep = options.sleep ?? defaultSleep;
     this.now = options.now ?? Date.now;
+    this.quota = options.quota ?? null;
   }
 
   async search(input: WebSearchInput): Promise<WebSearchResult> {
@@ -387,7 +383,7 @@ export class BraveSearchProvider implements WebSearchProvider {
     });
 
     const payload = await this.executeWithBackoff(request);
-    const results = parseBraveSearchResponse(payload);
+    const results = payload ? parseBraveSearchResponse(payload) : [];
 
     return {
       provider: this.name,
@@ -398,16 +394,25 @@ export class BraveSearchProvider implements WebSearchProvider {
         provider: this.name,
         requestedCount: clampBraveSearchCount(input.count),
         resultCount: results.length,
+        skipped: payload === null,
+        skippedReason: payload === null ? 'QUOTA_EXHAUSTED' : null,
       },
     };
   }
 
   private async executeWithBackoff(
     request: BraveSearchRequest
-  ): Promise<BraveSearchPayload> {
+  ): Promise<BraveSearchPayload | null> {
     let attempt = 0;
 
     for (;;) {
+      if (this.quota) {
+        const quotaResult = await this.quota.consume(this.name);
+        if (!quotaResult.allowed) {
+          return null;
+        }
+      }
+
       await this.applyRateLimit();
 
       let response: Response;
@@ -465,7 +470,8 @@ export class BraveSearchProvider implements WebSearchProvider {
 
   private async applyRateLimit(): Promise<void> {
     const run = this.rateLimitChain.then(async () => {
-      const waitMs = this.lastRequestAt + this.minRequestIntervalMs - this.now();
+      const waitMs =
+        this.lastRequestAt + this.minRequestIntervalMs - this.now();
 
       if (waitMs > 0) {
         await this.sleep(waitMs);

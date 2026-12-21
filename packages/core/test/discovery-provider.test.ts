@@ -50,8 +50,7 @@ function createInMemoryPrisma(): {
     sequence: 0,
   };
 
-  const nextId = (prefix: string): string =>
-    `${prefix}-${++state.sequence}`;
+  const nextId = (prefix: string): string => `${prefix}-${++state.sequence}`;
 
   const findLead = (where: Record<string, unknown>): Lead | null => {
     if (typeof where.id === 'string') {
@@ -60,8 +59,7 @@ function createInMemoryPrisma(): {
 
     if (typeof where.facebookUrl === 'string') {
       return (
-        state.leads.find(lead => lead.facebookUrl === where.facebookUrl) ??
-        null
+        state.leads.find(lead => lead.facebookUrl === where.facebookUrl) ?? null
       );
     }
 
@@ -120,56 +118,54 @@ function createInMemoryPrisma(): {
         return matches.slice(0, take ?? matches.length);
       }
     ),
-    create: vi.fn(
-      async ({ data }: { data: Record<string, unknown> }) => {
-        if (
-          typeof data.facebookUrl === 'string' &&
-          state.leads.some(
-            candidate => candidate.facebookUrl === data.facebookUrl
-          )
-        ) {
-          throw uniqueConstraintError('facebookUrl');
-        }
-
-        if (
-          typeof data.normalizedDomain === 'string' &&
-          state.leads.some(
-            candidate => candidate.normalizedDomain === data.normalizedDomain
-          )
-        ) {
-          throw uniqueConstraintError('normalizedDomain');
-        }
-
-        if (
-          typeof data.normalizedPhone === 'string' &&
-          state.leads.some(
-            candidate => candidate.normalizedPhone === data.normalizedPhone
-          )
-        ) {
-          throw uniqueConstraintError('normalizedPhone');
-        }
-
-        const record = {
-          id: nextId('lead'),
-          status: 'NEW',
-          facebookUrl: null,
-          facebookPageId: null,
-          hasActiveFacebook: false,
-          websiteUrl: null,
-          normalizedDomain: null,
-          websiteStatus: 'UNKNOWN',
-          websiteCheckedAt: null,
-          normalizedPhone: null,
-          totalScore: 0,
-          createdAt: NOW,
-          updatedAt: NOW,
-          ...data,
-        } as unknown as Lead;
-
-        state.leads.push(record);
-        return record;
+    create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      if (
+        typeof data.facebookUrl === 'string' &&
+        state.leads.some(
+          candidate => candidate.facebookUrl === data.facebookUrl
+        )
+      ) {
+        throw uniqueConstraintError('facebookUrl');
       }
-    ),
+
+      if (
+        typeof data.normalizedDomain === 'string' &&
+        state.leads.some(
+          candidate => candidate.normalizedDomain === data.normalizedDomain
+        )
+      ) {
+        throw uniqueConstraintError('normalizedDomain');
+      }
+
+      if (
+        typeof data.normalizedPhone === 'string' &&
+        state.leads.some(
+          candidate => candidate.normalizedPhone === data.normalizedPhone
+        )
+      ) {
+        throw uniqueConstraintError('normalizedPhone');
+      }
+
+      const record = {
+        id: nextId('lead'),
+        status: 'NEW',
+        facebookUrl: null,
+        facebookPageId: null,
+        hasActiveFacebook: false,
+        websiteUrl: null,
+        normalizedDomain: null,
+        websiteStatus: 'UNKNOWN',
+        websiteCheckedAt: null,
+        normalizedPhone: null,
+        totalScore: 0,
+        createdAt: NOW,
+        updatedAt: NOW,
+        ...data,
+      } as unknown as Lead;
+
+      state.leads.push(record);
+      return record;
+    }),
   };
 
   const leadSource = {
@@ -214,9 +210,7 @@ function createInMemoryPrisma(): {
         where: { id: string };
         data: Record<string, unknown>;
       }) => {
-        const index = state.sources.findIndex(
-          source => source.id === where.id
-        );
+        const index = state.sources.findIndex(source => source.id === where.id);
         const updated = {
           ...state.sources[index],
           ...data,
@@ -240,8 +234,7 @@ function createInMemoryPrisma(): {
         const { searchJobId, leadId } = where.searchJobId_leadId;
         const existing = state.jobLeads.find(
           candidate =>
-            candidate.searchJobId === searchJobId &&
-            candidate.leadId === leadId
+            candidate.searchJobId === searchJobId && candidate.leadId === leadId
         );
 
         if (existing) {
@@ -278,16 +271,16 @@ function createInMemoryPrisma(): {
 }
 
 describe('discovery pipeline integration', () => {
-  it('deduplicates Google Places results across search jobs by place ID', async () => {
-    const place = {
-      id: 'ChIJ-rongdhonu-boutique',
-      displayName: { text: 'Rongdhonu Boutique', languageCode: 'en' },
-      formattedAddress: 'House 27, Road 11, Dhanmondi, Dhaka 1209',
-      internationalPhoneNumber: '+8801712345678',
-    };
-
+  it('verifies Google Places results and deduplicates across search jobs by place ID', async () => {
     const fetchImpl = vi.fn(async () =>
-      jsonResponse({ places: [place, place] })
+      jsonResponse({
+        places: [
+          {
+            id: 'ChIJ-rongdhonu-boutique',
+            websiteUri: 'https://rongdhonuboutique.com',
+          },
+        ],
+      })
     );
 
     const provider = new GooglePlacesProvider({
@@ -295,47 +288,88 @@ describe('discovery pipeline integration', () => {
       fetchImpl: asFetch(fetchImpl),
     });
 
-    const discovered = await provider.search({
-      category: 'Clothing',
-      location: 'Dhaka',
-      limit: 10,
+    const verification = await provider.verify({
+      businessName: 'Rongdhonu Boutique',
+      area: 'Dhanmondi, Dhaka',
     });
+    expect(verification.placeId).toBe('ChIJ-rongdhonu-boutique');
+    expect(verification.hasWebsite).toBe(true);
 
     const { client, state } = createInMemoryPrisma();
     const ingestion = new DiscoveryIngestionService(client);
+    const placesCache = new PlacesCacheService(client);
 
     const first = await ingestion.ingest({
       searchJobId: 'job-1',
-      provider: discovered.provider,
-      businesses: discovered.businesses,
+      provider: 'OSM',
+      businesses: [
+        {
+          provider: 'OSM',
+          externalId: 'node/101',
+          osmId: 'node/101',
+          businessName: 'Rongdhonu Boutique',
+          category: 'Clothing',
+          location: 'House 27, Road 11, Dhanmondi, Dhaka',
+          city: 'Dhaka',
+          latitude: 23.7465,
+          longitude: 90.3762,
+          sourceUrl: 'https://www.openstreetmap.org/node/101',
+        },
+      ],
+      now: NOW,
+    });
+
+    expect(first.created).toBe(1);
+    const leadId = first.results[0].lead.id;
+
+    await placesCache.recordPlaceSource({
+      leadId,
+      placeId: verification.placeId as string,
+      fields: { websiteUri: verification.websiteUri },
+      metadata: {
+        verifyMode: true,
+        hasWebsite: verification.hasWebsite,
+      },
       now: NOW,
     });
 
     const second = await ingestion.ingest({
       searchJobId: 'job-2',
-      provider: discovered.provider,
-      businesses: discovered.businesses,
+      provider: 'GOOGLE_PLACES',
+      businesses: [
+        {
+          provider: 'GOOGLE_PLACES',
+          externalId: verification.placeId,
+          googlePlaceId: verification.placeId,
+          businessName: 'Rongdhonu Boutique',
+          category: 'Clothing',
+          location: 'Dhanmondi, Dhaka',
+          city: 'Dhaka',
+          sourceUrl:
+            'https://www.google.com/maps/place/?q=place_id:ChIJ-rongdhonu-boutique',
+        },
+      ],
       now: NOW,
     });
 
-    expect(discovered.businesses).toHaveLength(2);
-    expect(first.created).toBe(1);
-    expect(first.matched).toBe(1);
     expect(second.created).toBe(0);
-    expect(second.matched).toBe(2);
-
+    expect(second.results[0].matchedBy).toBe('GOOGLE_PLACE_ID');
     expect(state.leads).toHaveLength(1);
-    expect(state.sources).toHaveLength(1);
     expect(state.jobLeads).toHaveLength(2);
 
     const [firstJobLead, secondJobLead] = state.jobLeads;
     expect(firstJobLead.isNew).toBe(true);
     expect(secondJobLead.isNew).toBe(false);
 
-    expect(second.results[0].matchedBy).toBe('GOOGLE_PLACE_ID');
-    expect(state.sources[0].refreshAfter).toEqual(
+    const placesSource = state.sources.find(
+      source => source.provider === 'GOOGLE_PLACES'
+    );
+    expect(placesSource?.externalId).toBe('ChIJ-rongdhonu-boutique');
+    expect(placesSource?.refreshAfter).toEqual(
       PlacesCacheService.computeRefreshAfter(NOW)
     );
+    // Non-ID Places fields are short-lived and must not become lead columns.
+    expect(state.leads[0].businessName).toBe('Rongdhonu Boutique');
   });
 
   it('deduplicates repeated mock discovery results by Facebook URL and phone', async () => {
@@ -428,12 +462,8 @@ describe('discovery pipeline integration', () => {
     expect(businesses[0].facebookUrl).toBe(
       'https://www.facebook.com/rongdhonuboutique'
     );
-    expect(businesses[0].websiteUrl).toBe(
-      'https://rongdhonuboutique.com/'
-    );
-    expect(businesses[1].websiteUrl).toBe(
-      'https://pioneerfootwear.com.bd/'
-    );
+    expect(businesses[0].websiteUrl).toBe('https://rongdhonuboutique.com/');
+    expect(businesses[1].websiteUrl).toBe('https://pioneerfootwear.com.bd/');
 
     const { client, state } = createInMemoryPrisma();
     const ingestion = new DiscoveryIngestionService(client);

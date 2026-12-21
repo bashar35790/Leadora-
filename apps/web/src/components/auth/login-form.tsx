@@ -148,7 +148,9 @@ export function LoginForm() {
           <span className="w-full border-t border-white/10" />
         </div>
         <div className="relative flex justify-center text-xs uppercase text-muted-foreground">
-          <span className="bg-surface-card px-2 text-[10px]">Or continue with</span>
+          <span className="bg-surface-card px-2 text-[10px]">
+            Or continue with
+          </span>
         </div>
       </div>
 

@@ -31,9 +31,7 @@ function isZodError(err: unknown): err is ZodError {
 }
 
 function isPrismaInitError(err: unknown): boolean {
-  return (
-    err instanceof Error && err.name === 'PrismaClientInitializationError'
-  );
+  return err instanceof Error && err.name === 'PrismaClientInitializationError';
 }
 
 export function errorHandler(

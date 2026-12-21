@@ -50,7 +50,10 @@ export class CacheService {
 
       await this.client.connect();
     } catch (error) {
-      console.warn('[CacheService] Failed to connect to Redis, caching disabled:', error);
+      console.warn(
+        '[CacheService] Failed to connect to Redis, caching disabled:',
+        error
+      );
       this.client = null;
       this.connected = false;
     } finally {
@@ -127,7 +130,10 @@ export class CacheService {
       const result = await this.client!.exists(key);
       return result === 1;
     } catch (error) {
-      console.warn(`[CacheService] Cache EXISTS failed for key "${key}":`, error);
+      console.warn(
+        `[CacheService] Cache EXISTS failed for key "${key}":`,
+        error
+      );
       return false;
     }
   }
@@ -154,7 +160,10 @@ export class CacheService {
         }
       }
     } catch (error) {
-      console.warn(`[CacheService] Cache invalidation failed for pattern "${pattern}":`, error);
+      console.warn(
+        `[CacheService] Cache invalidation failed for pattern "${pattern}":`,
+        error
+      );
     }
 
     return deletedCount;
@@ -180,7 +189,8 @@ export const cacheService = new CacheService();
  */
 export const CACHE_KEYS = {
   /** Website verification results: `website-check:${normalizedDomain}` (24h TTL) */
-  websiteCheck: (normalizedDomain: string) => `website-check:${normalizedDomain}`,
+  websiteCheck: (normalizedDomain: string) =>
+    `website-check:${normalizedDomain}`,
 
   /** Analytics overview: `analytics:overview` (60s TTL) */
   analyticsOverview: () => 'analytics:overview',

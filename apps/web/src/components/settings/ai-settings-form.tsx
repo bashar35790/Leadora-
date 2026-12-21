@@ -68,9 +68,7 @@ export function AiSettingsForm() {
     },
     onError: error => {
       toast.error(
-        isApiError(error)
-          ? error.message
-          : 'Failed to update outreach language'
+        isApiError(error) ? error.message : 'Failed to update outreach language'
       );
     },
   });
@@ -176,7 +174,10 @@ export function AiSettingsForm() {
             type="button"
             onClick={() => updateMutation.mutate(language)}
             disabled={
-              !isAdmin || !isDirty || updateMutation.isPending || Boolean(settingsQuery.isError)
+              !isAdmin ||
+              !isDirty ||
+              updateMutation.isPending ||
+              Boolean(settingsQuery.isError)
             }
           >
             {updateMutation.isPending ? (

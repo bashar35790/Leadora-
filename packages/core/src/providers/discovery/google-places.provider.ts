@@ -1,8 +1,8 @@
+import type { ProviderQuota } from '../../services/provider-quota.service.js';
 import type {
   DiscoveryProvider,
   DiscoverySearchInput,
   DiscoverySearchResult,
-  DiscoveredBusiness,
 } from './discovery.interface.js';
 
 export const GOOGLE_PLACES_PROVIDER_NAME = 'GOOGLE_PLACES';
@@ -10,33 +10,17 @@ export const GOOGLE_PLACES_PROVIDER_NAME = 'GOOGLE_PLACES';
 export const GOOGLE_PLACES_TEXT_SEARCH_URL =
   'https://places.googleapis.com/v1/places:searchText';
 
-export const GOOGLE_PLACES_FIELD_MASK = [
-  'places.id',
-  'places.displayName',
-  'places.formattedAddress',
-  'places.websiteUri',
-  'places.internationalPhoneNumber',
-].join(',');
+/**
+ * Verify mode only requests the permanent Place ID and the website decision.
+ * Google Places names, phones, addresses, and other fields are never requested
+ * or persisted as long-term lead fields.
+ */
+export const GOOGLE_PLACES_FIELD_MASK = ['places.id', 'places.websiteUri'].join(
+  ','
+);
 
-const MAX_PAGE_SIZE = 20;
-const DEFAULT_PAGE_SIZE = 20;
 const DEFAULT_LANGUAGE_CODE = 'en';
 const DEFAULT_REGION_CODE = 'BD';
-
-const BD_CITY_NAMES = [
-  'Dhaka',
-  'Chattogram',
-  'Sylhet',
-  'Rajshahi',
-  'Khulna',
-  'Barishal',
-  'Rangpur',
-  'Mymensingh',
-  'Cumilla',
-  "Cox's Bazar",
-  'Narayanganj',
-  'Gazipur',
-];
 
 export interface GooglePlacesProviderOptions {
   apiKey: string;
@@ -44,6 +28,7 @@ export interface GooglePlacesProviderOptions {
   languageCode?: string;
   regionCode?: string;
   endpoint?: string;
+  quota?: ProviderQuota | null;
 }
 
 export interface GooglePlacesRequestOptions {
@@ -53,11 +38,37 @@ export interface GooglePlacesRequestOptions {
   endpoint?: string;
 }
 
+export interface GooglePlacesVerifyOptions {
+  /**
+   * Set by callers (e.g. `DiscoveryOrchestrator`) that already consumed the
+   * Places quota through the shared `ProviderQuota` instance, preventing a
+   * double count for the same verification call.
+   */
+  skipQuotaCheck?: boolean;
+}
+
+export interface GooglePlacesVerifyInput {
+  businessName: string;
+  area: string;
+  location?: string | null;
+}
+
+export interface GooglePlacesVerifyResult {
+  provider: typeof GOOGLE_PLACES_PROVIDER_NAME;
+  placeId: string | null;
+  /** True when Google reports an independent website URI for the place. */
+  hasWebsite: boolean;
+  /** Short-lived decision hint; never persisted as a long-term Lead field. */
+  websiteUri: string | null;
+  skipped: boolean;
+  skippedReason: 'QUOTA_EXHAUSTED' | null;
+  fetchedAt: Date;
+}
+
 export interface GooglePlacesSearchRequestBody {
   textQuery: string;
   languageCode: string;
   regionCode: string;
-  pageSize: number;
 }
 
 export interface GooglePlacesRequest {
@@ -68,13 +79,7 @@ export interface GooglePlacesRequest {
 
 interface GooglePlacesPlace {
   id?: string;
-  displayName?: {
-    text?: string;
-    languageCode?: string;
-  };
-  formattedAddress?: string;
   websiteUri?: string;
-  internationalPhoneNumber?: string;
 }
 
 interface GooglePlacesSearchResponse {
@@ -98,37 +103,40 @@ export class GooglePlacesError extends Error {
   }
 }
 
-export function clampGooglePlacesPageSize(value: number | undefined): number {
-  if (value === undefined || !Number.isFinite(value)) {
-    return DEFAULT_PAGE_SIZE;
+/** Builds a name + area verification query (never a broad category search). */
+export function buildGooglePlacesVerifyQuery(
+  input: GooglePlacesVerifyInput
+): string {
+  const name = input.businessName?.trim();
+  if (!name) {
+    throw new Error(
+      'A business name is required for Google Places verify mode'
+    );
   }
 
-  return Math.min(Math.max(Math.trunc(value), 1), MAX_PAGE_SIZE);
+  const area = (input.area ?? input.location ?? '').trim();
+  if (!area) {
+    throw new Error('A small area is required for Google Places verify mode');
+  }
+
+  const where = /bangladesh/i.test(area) ? area : `${area}, Bangladesh`;
+  return `${name} in ${where}`.replace(/\s+/g, ' ').trim();
 }
 
+/** @deprecated Use {@link buildGooglePlacesVerifyQuery} in verify mode. */
 export function buildGooglePlacesTextQuery(
   input: DiscoverySearchInput
 ): string {
-  const terms = [
-    input.category?.trim(),
-    ...(input.keywords ?? []).map(keyword => keyword.trim()),
-  ].filter((term): term is string => Boolean(term));
-
-  const location = input.location?.trim() ?? '';
-  const includesBangladesh = /bangladesh/i.test(location);
-
-  const descriptor = terms.length > 0 ? terms.join(' ') : 'business';
-  const where = location
-    ? includesBangladesh
-      ? location
-      : `${location}, Bangladesh`
-    : 'Bangladesh';
-
-  return `${descriptor} in ${where}`.replace(/\s+/g, ' ').trim();
+  return buildGooglePlacesVerifyQuery({
+    businessName:
+      [input.category, ...(input.keywords ?? [])].filter(Boolean).join(' ') ||
+      'business',
+    area: input.location,
+  });
 }
 
 export function buildGooglePlacesRequest(
-  input: DiscoverySearchInput,
+  input: GooglePlacesVerifyInput,
   options: GooglePlacesRequestOptions
 ): GooglePlacesRequest {
   return {
@@ -139,68 +147,21 @@ export function buildGooglePlacesRequest(
       'X-Goog-FieldMask': GOOGLE_PLACES_FIELD_MASK,
     },
     body: {
-      textQuery: buildGooglePlacesTextQuery(input),
+      textQuery: buildGooglePlacesVerifyQuery(input),
       languageCode: options.languageCode ?? DEFAULT_LANGUAGE_CODE,
       regionCode: options.regionCode ?? DEFAULT_REGION_CODE,
-      pageSize: clampGooglePlacesPageSize(input.limit),
     },
   };
 }
 
-function inferCity(
-  formattedAddress: string | undefined,
-  requestedLocation: string
-): string {
-  const haystack = (formattedAddress ?? '').toLowerCase();
-
-  for (const city of BD_CITY_NAMES) {
-    if (haystack.includes(city.toLowerCase())) {
-      return city;
-    }
-  }
-
-  if (haystack.includes('chittagong')) {
-    return 'Chattogram';
-  }
-
-  const segments = requestedLocation
-    .split(',')
-    .map(segment => segment.trim())
-    .filter(Boolean);
-
-  const fallback = segments[segments.length - 1] ?? requestedLocation.trim();
-  return fallback.toLowerCase() === 'chittagong' ? 'Chattogram' : fallback;
-}
-
-function mapPlaceToBusiness(
-  place: GooglePlacesPlace,
-  input: DiscoverySearchInput
-): DiscoveredBusiness {
-  const placeId = place.id?.trim() || null;
-  const formattedAddress = place.formattedAddress?.trim() || null;
-  const websiteUrl = place.websiteUri?.trim() || null;
-
-  return {
-    externalId: placeId,
-    businessName: place.displayName?.text?.trim() || 'Unknown business',
-    category: input.category,
-    location: formattedAddress ?? input.location,
-    address: formattedAddress,
-    city: inferCity(place.formattedAddress, input.location),
-    websiteUrl,
-    facebookUrl: null,
-    phone: place.internationalPhoneNumber?.trim() || null,
-    sourceUrl: placeId
-      ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}`
-      : null,
-    metadata: {
-      provider: GOOGLE_PLACES_PROVIDER_NAME,
-      googlePlaceId: placeId,
-      displayNameLanguageCode: place.displayName?.languageCode ?? null,
-    },
-  };
-}
-
+/**
+ * Google Places (New) client used strictly in verify mode.
+ *
+ * Broad category discovery is intentionally unsupported: `search()` returns a
+ * skipped empty result so callers cannot accidentally persist Places name,
+ * phone, or address fields. The orchestrator calls `verify()` for leads found
+ * by OSM/Brave/mock sources.
+ */
 export class GooglePlacesProvider implements DiscoveryProvider {
   readonly name = GOOGLE_PLACES_PROVIDER_NAME;
 
@@ -209,6 +170,7 @@ export class GooglePlacesProvider implements DiscoveryProvider {
   private readonly languageCode: string;
   private readonly regionCode: string;
   private readonly endpoint: string;
+  private readonly quota: ProviderQuota | null;
 
   constructor(options: GooglePlacesProviderOptions) {
     const apiKey = options.apiKey?.trim();
@@ -222,9 +184,42 @@ export class GooglePlacesProvider implements DiscoveryProvider {
     this.languageCode = options.languageCode ?? DEFAULT_LANGUAGE_CODE;
     this.regionCode = options.regionCode ?? DEFAULT_REGION_CODE;
     this.endpoint = options.endpoint ?? GOOGLE_PLACES_TEXT_SEARCH_URL;
+    this.quota = options.quota ?? null;
   }
 
-  async search(input: DiscoverySearchInput): Promise<DiscoverySearchResult> {
+  async search(_input: DiscoverySearchInput): Promise<DiscoverySearchResult> {
+    return {
+      provider: this.name,
+      businesses: [],
+      fetchedAt: new Date(),
+      metadata: {
+        provider: this.name,
+        mode: 'VERIFY_ONLY',
+        skipped: true,
+        skippedReason: 'VERIFY_MODE_ONLY',
+      },
+    };
+  }
+
+  async verify(
+    input: GooglePlacesVerifyInput,
+    options: GooglePlacesVerifyOptions = {}
+  ): Promise<GooglePlacesVerifyResult> {
+    if (this.quota && !options.skipQuotaCheck) {
+      const quotaResult = await this.quota.consume(GOOGLE_PLACES_PROVIDER_NAME);
+      if (!quotaResult.allowed) {
+        return {
+          provider: this.name,
+          placeId: null,
+          hasWebsite: false,
+          websiteUri: null,
+          skipped: true,
+          skippedReason: 'QUOTA_EXHAUSTED',
+          fetchedAt: new Date(),
+        };
+      }
+    }
+
     const request = buildGooglePlacesRequest(input, {
       apiKey: this.apiKey,
       languageCode: this.languageCode,
@@ -241,7 +236,7 @@ export class GooglePlacesProvider implements DiscoveryProvider {
     if (!response.ok) {
       const details = await response.text().catch(() => '');
       throw new GooglePlacesError(
-        `Google Places Text Search request failed with status ${response.status}`,
+        `Google Places verify request failed with status ${response.status}`,
         response.status,
         details
       );
@@ -257,19 +252,18 @@ export class GooglePlacesProvider implements DiscoveryProvider {
       );
     }
 
-    const businesses = (payload.places ?? []).map(place =>
-      mapPlaceToBusiness(place, input)
-    );
+    const place = payload.places?.[0];
+    const placeId = place?.id?.trim() || null;
+    const websiteUri = place?.websiteUri?.trim() || null;
 
     return {
       provider: this.name,
-      businesses,
+      placeId,
+      hasWebsite: Boolean(websiteUri),
+      websiteUri,
+      skipped: false,
+      skippedReason: null,
       fetchedAt: new Date(),
-      metadata: {
-        provider: this.name,
-        fieldMask: GOOGLE_PLACES_FIELD_MASK,
-        requestedLimit: clampGooglePlacesPageSize(input.limit),
-      },
     };
   }
 }

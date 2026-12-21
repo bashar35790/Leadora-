@@ -8,14 +8,7 @@ import {
   type UserDto,
 } from '@dokanmela/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  Eye,
-  EyeOff,
-  Loader2,
-  ShieldCheck,
-  UserPlus,
-  X,
-} from 'lucide-react';
+import { Eye, EyeOff, Loader2, ShieldCheck, UserPlus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';

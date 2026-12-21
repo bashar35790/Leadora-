@@ -136,8 +136,7 @@ function mapGraphError(
   httpStatus: number,
   error: MetaGraphErrorPayload | undefined
 ): MetaGraphPageResult {
-  const errorCode =
-    typeof error?.code === 'number' ? error.code : null;
+  const errorCode = typeof error?.code === 'number' ? error.code : null;
   const errorMessage = error?.message ?? null;
 
   if (

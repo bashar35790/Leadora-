@@ -106,10 +106,15 @@ export interface SheetsExportServiceOptions {
   useMock?: boolean;
 }
 
-function requireNonEmpty(value: string | null | undefined, label: string): string {
+function requireNonEmpty(
+  value: string | null | undefined,
+  label: string
+): string {
   const trimmed = typeof value === 'string' ? value.trim() : '';
   if (!trimmed) {
-    throw new SheetsExportError(`${label} is required for Google Sheets export`);
+    throw new SheetsExportError(
+      `${label} is required for Google Sheets export`
+    );
   }
   return trimmed;
 }
@@ -146,12 +151,16 @@ function selectPreferredContact(
   }
 
   const ordered = [...candidates].sort((a, b) => {
-    const aVerified = a.verificationStatus === VerificationStatus.VERIFIED ? 1 : 0;
-    const bVerified = b.verificationStatus === VerificationStatus.VERIFIED ? 1 : 0;
+    const aVerified =
+      a.verificationStatus === VerificationStatus.VERIFIED ? 1 : 0;
+    const bVerified =
+      b.verificationStatus === VerificationStatus.VERIFIED ? 1 : 0;
     if (aVerified !== bVerified) {
       return bVerified - aVerified;
     }
-    return new Date(b.extractedAt).getTime() - new Date(a.extractedAt).getTime();
+    return (
+      new Date(b.extractedAt).getTime() - new Date(a.extractedAt).getTime()
+    );
   });
 
   return ordered[0].value;
@@ -258,7 +267,9 @@ function isRowEmpty(row: readonly unknown[] | undefined): boolean {
   if (!row || row.length === 0) {
     return true;
   }
-  return row.every(cell => cell === null || cell === undefined || String(cell).trim() === '');
+  return row.every(
+    cell => cell === null || cell === undefined || String(cell).trim() === ''
+  );
 }
 
 /**
@@ -282,7 +293,8 @@ export class SheetsExportService implements SheetsProvider {
     this.useMock =
       options.sheetsApi !== undefined
         ? false
-        : (options.useMock ?? parseUseMockProviders(this.env.USE_MOCK_PROVIDERS));
+        : (options.useMock ??
+          parseUseMockProviders(this.env.USE_MOCK_PROVIDERS));
     this.name = this.useMock
       ? MOCK_SHEETS_PROVIDER_NAME
       : SHEETS_EXPORT_PROVIDER_NAME;
@@ -305,7 +317,8 @@ export class SheetsExportService implements SheetsProvider {
         spreadsheetId,
         sheetName,
         title: `Mock Spreadsheet (${spreadsheetId})`,
-        message: 'Mock provider mode enabled; spreadsheet connectivity simulated.',
+        message:
+          'Mock provider mode enabled; spreadsheet connectivity simulated.',
       };
     }
 
@@ -397,7 +410,9 @@ export class SheetsExportService implements SheetsProvider {
 
   async appendRows(
     input: SheetsAppendInput
-  ): Promise<SheetsAppendResult & { headersInitialized: boolean; sheetCreated: boolean }> {
+  ): Promise<
+    SheetsAppendResult & { headersInitialized: boolean; sheetCreated: boolean }
+  > {
     const spreadsheetId = requireNonEmpty(
       input.spreadsheetId,
       'Spreadsheet ID'
@@ -451,8 +466,7 @@ export class SheetsExportService implements SheetsProvider {
       },
     });
 
-    const updatedRows =
-      response.data.updates?.updatedRows ?? input.rows.length;
+    const updatedRows = response.data.updates?.updatedRows ?? input.rows.length;
     const updatedRange = response.data.updates?.updatedRange ?? null;
 
     return {
@@ -490,7 +504,10 @@ export class SheetsExportService implements SheetsProvider {
   }
 
   /** Exposes simulated rows in mock mode for verification and testing. */
-  getMockSheetRows(spreadsheetId: string, sheetName = DEFAULT_SHEET_NAME): SheetsRow[] {
+  getMockSheetRows(
+    spreadsheetId: string,
+    sheetName = DEFAULT_SHEET_NAME
+  ): SheetsRow[] {
     const key = `${spreadsheetId.trim()}::${normalizeSheetName(sheetName)}`;
     return [...(this.mockSheets.get(key) ?? [])];
   }

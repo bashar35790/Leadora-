@@ -1,9 +1,11 @@
 import {
   AiLeadQualificationService,
   ScoringService,
-  buildQualificationLeadContext,
+  buildPrivacySafeQualificationInput,
+  computeQualificationEvidenceHash,
   hasValidPublicEmail,
   hasValidPublicPhone,
+  isNonRetryableQualificationError,
   resolveOutreachLanguage,
   type OutreachLanguage,
 } from '@dokanmela/core';
@@ -35,6 +37,9 @@ export interface QualificationProcessorResult {
   totalScore: number;
   evidenceHash: string;
   outreachLanguage: OutreachLanguage;
+  qualificationStatus?: 'PENDING' | 'QUALIFIED' | 'FAILED';
+  providerName?: string | null;
+  modelName?: string | null;
 }
 
 export interface QualificationProcessorDependencies {
@@ -42,6 +47,7 @@ export interface QualificationProcessorDependencies {
   qualificationService?: AiLeadQualificationService;
   scoringService?: ScoringService;
   jobRunService?: JobRunService;
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface QualificationProcessContext {
@@ -65,9 +71,13 @@ function isSupportedLanguage(
 /**
  * Runs the AI qualification and deterministic scoring pipeline for one lead.
  *
- * This is the asynchronous replacement for the synchronous Phase 5 endpoint:
- * it rebuilds the public-evidence context, calls Gemini (or the mock provider),
- * persists the validated insight, and recalculates the 0-100 lead score.
+ * The qualification service owns the deterministic pre-filter, privacy-safe
+ * evidence builder, evidence-hash skip, and provider fallback chain:
+ * - success persists `providerName`/`modelName` and marks the lead QUALIFIED;
+ * - a pre-filter rejection or bad-request 4xx bug marks the lead FAILED and
+ *   completes this job without retry;
+ * - a retryable all-provider failure leaves the lead PENDING and rethrows so
+ *   BullMQ retries with exponential backoff.
  */
 export class QualificationProcessor {
   private readonly client: PrismaClient;
@@ -76,9 +86,11 @@ export class QualificationProcessor {
   private readonly jobRunService: JobRunService;
 
   constructor(deps: QualificationProcessorDependencies = {}) {
+    const env = deps.env ?? process.env;
     this.client = deps.client ?? defaultPrisma;
     this.qualificationService =
-      deps.qualificationService ?? new AiLeadQualificationService();
+      deps.qualificationService ??
+      new AiLeadQualificationService({ client: this.client, env });
     this.scoringService =
       deps.scoringService ?? new ScoringService(this.client);
     this.jobRunService = deps.jobRunService ?? new JobRunService(this.client);
@@ -141,21 +153,70 @@ export class QualificationProcessor {
         payload.outreachLanguage,
         lead.aiQualification
       );
+      const hasPublicPhone = hasValidPublicPhone(lead);
+      const hasPublicEmail = hasValidPublicEmail(lead);
 
-      const outcome = await this.qualificationService.qualifyLead({
-        leadId,
-        lead: buildQualificationLeadContext(lead),
-        outreachLanguage,
-        now,
-        force: payload.force,
-      });
+      let outcome;
+      try {
+        outcome = await this.qualificationService.qualifyLead({
+          leadId,
+          leadRecord: lead,
+          websiteStatus: lead.websiteStatus,
+          hasPublicPhone,
+          outreachLanguage,
+          now,
+          force: payload.force,
+        });
+      } catch (error) {
+        if (!isNonRetryableQualificationError(error)) {
+          // Retryable all-provider failure: the lead stays PENDING and BullMQ
+          // retries with exponential backoff.
+          throw error;
+        }
+
+        // Pre-filter rejection or bad-request 4xx bug: the service already
+        // marked the lead FAILED. Complete without retry and still calculate
+        // the deterministic base score (no AI fields are invented).
+        const evidenceHash = computeQualificationEvidenceHash(
+          buildPrivacySafeQualificationInput(lead, outreachLanguage)
+        );
+        const score = await this.scoringService.scoreLead({
+          leadId,
+          hasActiveFacebook: lead.hasActiveFacebook,
+          websiteStatus: WebsiteStatus[lead.websiteStatus],
+          hasPublicPhone,
+          hasPublicEmail,
+          aiQualification: null,
+          now,
+        });
+
+        if (tracking) {
+          await this.jobRunService.markCompleted({
+            searchJobId: tracking.searchJobId,
+            bullmqJobId: tracking.bullmqJobId,
+            now,
+          });
+        }
+
+        await context.reportProgress?.(100);
+
+        return {
+          leadId,
+          searchJobId: tracking?.searchJobId ?? null,
+          skipped: true,
+          totalScore: score.totalScore,
+          evidenceHash,
+          outreachLanguage,
+          qualificationStatus: 'FAILED',
+        };
+      }
 
       const score = await this.scoringService.scoreLead({
         leadId,
         hasActiveFacebook: lead.hasActiveFacebook,
         websiteStatus: WebsiteStatus[lead.websiteStatus],
-        hasPublicPhone: hasValidPublicPhone(lead),
-        hasPublicEmail: hasValidPublicEmail(lead),
+        hasPublicPhone,
+        hasPublicEmail,
         aiQualification: {
           hasProductShowcase: outcome.qualification.hasProductShowcase,
           productEvidenceSnippet: outcome.qualification.productEvidenceSnippet,
@@ -173,6 +234,8 @@ export class QualificationProcessor {
           totalScore: score.totalScore,
           outreachLanguage,
           evidenceHash: outcome.evidenceHash,
+          providerName: outcome.providerName ?? null,
+          modelName: outcome.modelName ?? null,
           ipAddress: context.ipAddress ?? null,
         });
       }
@@ -194,6 +257,9 @@ export class QualificationProcessor {
         totalScore: score.totalScore,
         evidenceHash: outcome.evidenceHash,
         outreachLanguage,
+        qualificationStatus: 'QUALIFIED',
+        providerName: outcome.providerName ?? null,
+        modelName: outcome.modelName ?? null,
       };
     } catch (error) {
       if (tracking) {
@@ -245,6 +311,8 @@ export class QualificationProcessor {
     totalScore: number;
     outreachLanguage: OutreachLanguage;
     evidenceHash: string;
+    providerName: string | null;
+    modelName: string | null;
     ipAddress: string | null;
   }): Promise<void> {
     // The acting user may have been deleted since the job was queued; the FK
@@ -266,6 +334,8 @@ export class QualificationProcessor {
           totalScore: input.totalScore,
           outreachLanguage: input.outreachLanguage,
           evidenceHash: input.evidenceHash,
+          providerName: input.providerName,
+          modelName: input.modelName,
         },
         ipAddress: input.ipAddress,
       },

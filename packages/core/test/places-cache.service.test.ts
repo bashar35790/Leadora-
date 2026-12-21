@@ -46,9 +46,9 @@ describe('PlacesCacheService', () => {
     expect(data.externalId).toBe('ChIJ123');
     expect(data.collectedAt).toEqual(now);
     expect(data.refreshAfter).toEqual(new Date('2026-01-31T00:00:00.000Z'));
-    expect(
-      data.refreshAfter.getTime() - data.collectedAt.getTime()
-    ).toBe(PLACES_REFRESH_TTL_MS);
+    expect(data.refreshAfter.getTime() - data.collectedAt.getTime()).toBe(
+      PLACES_REFRESH_TTL_MS
+    );
     expect(data.sourceUrl).toContain('place_id:ChIJ123');
     expect(data.metadata).toMatchObject({
       googlePlaceId: 'ChIJ123',
@@ -143,9 +143,7 @@ describe('PlacesCacheService', () => {
     const service = new PlacesCacheService(client);
     const now = new Date('2026-01-31T00:00:00.000Z');
 
-    expect(
-      service.isPlaceSourceStale({ refreshAfter: null }, now)
-    ).toBe(true);
+    expect(service.isPlaceSourceStale({ refreshAfter: null }, now)).toBe(true);
     expect(
       service.isPlaceSourceStale(
         { refreshAfter: new Date('2026-02-15T00:00:00Z') },

@@ -80,6 +80,29 @@ export interface GeminiClientOptions {
 }
 
 /**
+ * Minimal structural view of the Gemini SDK used by AI qualification
+ * providers. Keeping it narrow makes the provider trivial to fake in tests
+ * without touching the network.
+ */
+export interface GeminiStructuredContentClient {
+  readonly model: string;
+  getClient(): {
+    models: {
+      generateContent(params: {
+        model: string;
+        contents: string;
+        config: {
+          systemInstruction?: string;
+          responseMimeType: string;
+          responseSchema?: import('@google/genai').Schema;
+          temperature?: number;
+        };
+      }): Promise<{ text?: string }>;
+    };
+  };
+}
+
+/**
  * Thin wrapper around the official `@google/genai` SDK.
  *
  * The model name is resolved from `GEMINI_MODEL` at call time, never from a
@@ -95,9 +118,24 @@ export class GeminiClientService {
     this.env = options.env ?? process.env;
     this.sdkFactory =
       options.sdkFactory ?? (apiKey => new GoogleGenAI({ apiKey }));
+  }
 
-    // Fail fast when the model is missing or malformed.
-    resolveGeminiModel(this.env);
+  /** True only when both the API key and a valid model name are present. */
+  get isConfigured(): boolean {
+    if (!this.hasApiKey) {
+      return false;
+    }
+    try {
+      resolveGeminiModel(this.env);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** True when Gemini is unavailable and should be skipped, not treated as an error. */
+  get isUnavailable(): boolean {
+    return !this.isConfigured;
   }
 
   /** Current model ID, re-read from the environment on every access. */
@@ -154,4 +192,11 @@ export function getSharedGeminiClient(): GeminiClientService {
   }
 
   return sharedClient;
+}
+
+/** True when Gemini is usable in the supplied environment. */
+export function isGeminiClientConfigured(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return new GeminiClientService({ env }).isConfigured;
 }

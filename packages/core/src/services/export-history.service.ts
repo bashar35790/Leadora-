@@ -83,7 +83,10 @@ export class ExportHistoryError extends Error {
   }
 }
 
-function requireNonEmpty(value: string | null | undefined, label: string): string {
+function requireNonEmpty(
+  value: string | null | undefined,
+  label: string
+): string {
   const trimmed = typeof value === 'string' ? value.trim() : '';
   if (!trimmed) {
     throw new ExportHistoryError(`${label} is required for export history`);
@@ -277,7 +280,9 @@ export class ExportHistoryService {
     });
   }
 
-  async recordExport(input: RecordExportInput): Promise<ExportHistoryWithItems> {
+  async recordExport(
+    input: RecordExportInput
+  ): Promise<ExportHistoryWithItems> {
     const spreadsheetId = requireNonEmpty(
       input.spreadsheetId,
       'Spreadsheet ID'
@@ -380,10 +385,12 @@ export class ExportHistoryService {
     };
   }
 
-  async listExportHistory(options: {
-    spreadsheetId?: string;
-    take?: number;
-  } = {}): Promise<ExportHistoryWithItems[]> {
+  async listExportHistory(
+    options: {
+      spreadsheetId?: string;
+      take?: number;
+    } = {}
+  ): Promise<ExportHistoryWithItems[]> {
     const spreadsheetId = options.spreadsheetId?.trim();
     const take = options.take ?? 50;
 

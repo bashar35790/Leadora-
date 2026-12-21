@@ -28,6 +28,12 @@ enum WebsiteStatus {
   UNKNOWN
 }
 
+enum QualificationStatus {
+  PENDING
+  QUALIFIED
+  FAILED
+}
+
 enum VerificationStatus {
   VERIFIED
   UNVERIFIED
@@ -57,6 +63,7 @@ enum JobStatus {
   COMPLETED
   FAILED
   CANCELLED
+  PARTIAL // quota-exhausted provider skipped; resumable next day
 }
 
 enum JobStage {
@@ -155,6 +162,10 @@ model Lead {
   city                  String?
   status                LeadStatus         @default(NEW)
   firstDiscoveredByJobId String?           // ID of the job that first discovered this lead
+  latitude              Float?             // From OSM (lat) or public business coordinates
+  longitude             Float?             // From OSM (lon) or public business coordinates
+  osmId                 String?            @unique // OpenStreetMap element ID (e.g. node/123456789)
+  qualificationStatus   QualificationStatus @default(PENDING) // Awaiting AI or retry / qualified / terminal failure
   
   // Facebook Discovery (Canonical format e.g. https://facebook.com/<slug-or-id>)
   facebookUrl           String?            @unique
@@ -189,6 +200,7 @@ model Lead {
   @@index([totalScore(sort: Desc)])
   @@index([status])
   @@index([websiteStatus])
+  @@index([qualificationStatus])
   @@index([firstDiscoveredByJobId])
 }
 
@@ -210,10 +222,10 @@ model LeadSource {
   id           String    @id @default(uuid())
   leadId       String
   lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  provider     String    // GOOGLE_PLACES, BRAVE_SEARCH, META_API, DIRECT_PROBE
-  externalId   String?   // e.g. Google Place ID (permanently retained)
+  provider     String    // OSM, GOOGLE_PLACES, BRAVE_SEARCH, META_API, DIRECT_PROBE
+  externalId   String?   // e.g. Google Place ID or OSM ID (permanently retained)
   sourceUrl    String?
-  metadata     Json?     // Raw non-sensitive evidence metadata
+  metadata     Json?     // Non-sensitive evidence; Places non-ID fields only as short-lived cache
   collectedAt  DateTime  @default(now())
   refreshAfter DateTime? // TTL tracking for Places cache compliance
 
@@ -250,6 +262,8 @@ model AiQualification {
   dokanMelaFitPitch       String
   recommendedOutreach     String   // Suggested pitch angle in Bangla or English
   outreachLanguage        String   @default("bn") // "bn" or "en"
+  providerName            String?  // AI provider that produced this record (e.g. gemini, grok, openai_compat, mock)
+  modelName               String?  // Model resolved from env at call time (never hardcoded)
   evidenceHash            String?  // SHA-256 hash of public evidence to skip unchanged re-qualifications
   rawModelResponse        Json?
   qualifiedAt             DateTime @default(now())

@@ -188,7 +188,10 @@ export default function LeadDetailsPage() {
         </div>
 
         <div className="space-y-5 lg:col-span-7">
-          <AiQualificationCard aiQualification={lead.aiQualification} />
+          <AiQualificationCard
+            aiQualification={lead.aiQualification}
+            qualificationStatus={lead.qualificationStatus}
+          />
           <LeadNotesSection leadId={lead.id} />
           <ActivityTimeline leadId={lead.id} />
         </div>

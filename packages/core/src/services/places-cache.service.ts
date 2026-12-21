@@ -137,6 +137,30 @@ export class PlacesCacheService {
     });
   }
 
+  /**
+   * Purges non-ID Places fields once the cache TTL has elapsed while retaining
+   * the permanent Google Place ID in `externalId`.
+   */
+  async purgeStalePlaceMetadata(
+    source: Pick<LeadSource, 'id' | 'refreshAfter'>,
+    now: Date = new Date()
+  ): Promise<boolean> {
+    if (!this.isPlaceSourceStale(source, now)) {
+      return false;
+    }
+
+    await this.client.leadSource.update({
+      where: { id: source.id },
+      data: {
+        metadata: {
+          googlePlaceId: null,
+          purgedAt: now.toISOString(),
+        },
+      },
+    });
+    return true;
+  }
+
   private normalizePlaceId(placeId: string | null | undefined): string {
     const normalized = placeId?.trim();
 
@@ -161,6 +185,7 @@ export class PlacesCacheService {
       websiteUri: fields.websiteUri ?? null,
       internationalPhoneNumber: fields.internationalPhoneNumber ?? null,
       ttlDays: PLACES_REFRESH_TTL_DAYS,
+      shortLived: true,
       ...extra,
     };
   }

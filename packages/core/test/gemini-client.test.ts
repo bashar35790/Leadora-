@@ -82,10 +82,14 @@ describe('resolveGeminiApiKey', () => {
 });
 
 describe('GeminiClientService initialization', () => {
-  it('fails fast when the model is missing', () => {
-    expect(
-      () => new GeminiClientService({ env: { GEMINI_API_KEY: 'test-key' } })
-    ).toThrow(/GEMINI_MODEL is not configured/i);
+  it('reports unavailable when the model is missing without failing construction', () => {
+    const service = new GeminiClientService({
+      env: { GEMINI_API_KEY: 'test-key' },
+    });
+
+    expect(service.isConfigured).toBe(false);
+    expect(service.isUnavailable).toBe(true);
+    expect(() => service.model).toThrow(/GEMINI_MODEL is not configured/i);
   });
 
   it('re-resolves the model on every access', () => {

@@ -5,9 +5,9 @@ import {
   GooglePlacesError,
   GooglePlacesProvider,
   buildGooglePlacesRequest,
-  buildGooglePlacesTextQuery,
-  clampGooglePlacesPageSize,
+  buildGooglePlacesVerifyQuery,
 } from '../src/providers/discovery/google-places.provider.js';
+import type { ProviderQuota } from '../src/services/provider-quota.service.js';
 
 function createFetchMock(payload: unknown, status = 200) {
   return vi.fn(
@@ -23,14 +23,12 @@ function asFetch(fn: ReturnType<typeof createFetchMock>): typeof fetch {
   return fn as unknown as typeof fetch;
 }
 
-describe('Google Places text search request building', () => {
-  it('builds the request payload with the strict field mask', () => {
+describe('Google Places verify-mode request building', () => {
+  it('builds the request payload with the strict verify-only field mask', () => {
     const request = buildGooglePlacesRequest(
       {
-        category: 'Clothing',
-        location: 'Dhaka',
-        keywords: ['panjabi'],
-        limit: 50,
+        businessName: 'Rongdhonu Boutique',
+        area: 'Dhanmondi, Dhaka',
       },
       { apiKey: 'test-key' }
     );
@@ -39,36 +37,34 @@ describe('Google Places text search request building', () => {
     expect(request.headers['X-Goog-Api-Key']).toBe('test-key');
     expect(request.headers['Content-Type']).toBe('application/json');
     expect(request.headers['X-Goog-FieldMask']).toBe(GOOGLE_PLACES_FIELD_MASK);
-    expect(request.headers['X-Goog-FieldMask'].split(',')).toEqual([
+    expect(GOOGLE_PLACES_FIELD_MASK.split(',')).toEqual([
       'places.id',
-      'places.displayName',
-      'places.formattedAddress',
       'places.websiteUri',
-      'places.internationalPhoneNumber',
     ]);
 
     expect(request.body).toEqual({
-      textQuery: 'Clothing panjabi in Dhaka, Bangladesh',
+      textQuery: 'Rongdhonu Boutique in Dhanmondi, Dhaka, Bangladesh',
       languageCode: 'en',
       regionCode: 'BD',
-      pageSize: 20,
     });
   });
 
-  it('does not duplicate Bangladesh when the location already includes it', () => {
+  it('does not duplicate Bangladesh when the area already includes it', () => {
     expect(
-      buildGooglePlacesTextQuery({
-        category: 'Shoes',
-        location: 'Chattogram, Bangladesh',
+      buildGooglePlacesVerifyQuery({
+        businessName: 'Pioneer Footwear',
+        area: 'Agrabad, Chattogram, Bangladesh',
       })
-    ).toBe('Shoes in Chattogram, Bangladesh');
+    ).toBe('Pioneer Footwear in Agrabad, Chattogram, Bangladesh');
   });
 
-  it('clamps page size between 1 and 20', () => {
-    expect(clampGooglePlacesPageSize(undefined)).toBe(20);
-    expect(clampGooglePlacesPageSize(5)).toBe(5);
-    expect(clampGooglePlacesPageSize(999)).toBe(20);
-    expect(clampGooglePlacesPageSize(0)).toBe(1);
+  it('requires a business name and a small area', () => {
+    expect(() =>
+      buildGooglePlacesVerifyQuery({ businessName: '  ', area: 'Dhanmondi' })
+    ).toThrow(/business name is required/i);
+    expect(() =>
+      buildGooglePlacesVerifyQuery({ businessName: 'Shop', area: '  ' })
+    ).toThrow(/small area is required/i);
   });
 });
 
@@ -79,21 +75,33 @@ describe('GooglePlacesProvider', () => {
     );
   });
 
-  it('posts to the text search endpoint and maps the response', async () => {
+  it('never performs broad category discovery through search()', async () => {
+    const fetchImpl = createFetchMock({ places: [] });
+    const provider = new GooglePlacesProvider({
+      apiKey: 'test-key',
+      fetchImpl: asFetch(fetchImpl),
+    });
+
+    const result = await provider.search({
+      category: 'Clothing',
+      location: 'Dhaka',
+    });
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(result.businesses).toEqual([]);
+    expect(result.metadata).toMatchObject({
+      mode: 'VERIFY_ONLY',
+      skipped: true,
+      skippedReason: 'VERIFY_MODE_ONLY',
+    });
+  });
+
+  it('verifies a business name and area and maps only the Place ID and website flag', async () => {
     const fetchImpl = createFetchMock({
       places: [
         {
           id: 'ChIJ-dhanmondi-boutique',
-          displayName: { text: 'Rongdhonu Boutique', languageCode: 'en' },
-          formattedAddress: 'House 27, Road 11, Dhanmondi, Dhaka 1209',
           websiteUri: 'https://rongdhonuboutique.com',
-          internationalPhoneNumber: '+8801712345678',
-        },
-        {
-          id: 'ChIJ-agrabad-shoes',
-          displayName: { text: 'Pioneer Footwear', languageCode: 'en' },
-          formattedAddress: 'Agrabad Access Road, Chattogram 4100',
-          internationalPhoneNumber: '+8801512345697',
         },
       ],
     });
@@ -103,10 +111,9 @@ describe('GooglePlacesProvider', () => {
       fetchImpl: asFetch(fetchImpl),
     });
 
-    const result = await provider.search({
-      category: 'Clothing',
-      location: 'Dhaka',
-      limit: 10,
+    const result = await provider.verify({
+      businessName: 'Rongdhonu Boutique',
+      area: 'Dhanmondi, Dhaka',
     });
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
@@ -119,28 +126,86 @@ describe('GooglePlacesProvider', () => {
     );
 
     const body = JSON.parse(String(init?.body));
-    expect(body.textQuery).toBe('Clothing in Dhaka, Bangladesh');
+    expect(body.textQuery).toBe(
+      'Rongdhonu Boutique in Dhanmondi, Dhaka, Bangladesh'
+    );
     expect(body.regionCode).toBe('BD');
-    expect(body.pageSize).toBe(10);
 
-    expect(result.provider).toBe('GOOGLE_PLACES');
-    expect(result.businesses).toHaveLength(2);
-
-    const [first, second] = result.businesses;
-    expect(first).toMatchObject({
-      externalId: 'ChIJ-dhanmondi-boutique',
-      businessName: 'Rongdhonu Boutique',
-      category: 'Clothing',
-      city: 'Dhaka',
-      websiteUrl: 'https://rongdhonuboutique.com',
-      phone: '+8801712345678',
-      facebookUrl: null,
+    expect(result).toMatchObject({
+      provider: 'GOOGLE_PLACES',
+      placeId: 'ChIJ-dhanmondi-boutique',
+      hasWebsite: true,
+      websiteUri: 'https://rongdhonuboutique.com',
+      skipped: false,
+      skippedReason: null,
     });
-    expect(first.sourceUrl).toContain('place_id:ChIJ-dhanmondi-boutique');
+  });
 
-    expect(second.city).toBe('Chattogram');
-    expect(second.websiteUrl).toBeNull();
-    expect(second.phone).toBe('+8801512345697');
+  it('reports no independent website when websiteUri is absent', async () => {
+    const fetchImpl = createFetchMock({
+      places: [{ id: 'ChIJ-no-site' }],
+    });
+    const provider = new GooglePlacesProvider({
+      apiKey: 'test-key',
+      fetchImpl: asFetch(fetchImpl),
+    });
+
+    const result = await provider.verify({
+      businessName: 'Page Only Shop',
+      area: 'Uttara',
+    });
+
+    expect(result.placeId).toBe('ChIJ-no-site');
+    expect(result.hasWebsite).toBe(false);
+    expect(result.websiteUri).toBeNull();
+  });
+
+  it('skips the request when the daily quota is exhausted', async () => {
+    const fetchImpl = createFetchMock({ places: [] });
+    const quota = {
+      consume: vi.fn(async () => ({ allowed: false })),
+    } as unknown as ProviderQuota;
+    const provider = new GooglePlacesProvider({
+      apiKey: 'test-key',
+      fetchImpl: asFetch(fetchImpl),
+      quota,
+    });
+
+    const result = await provider.verify({
+      businessName: 'Rongdhonu Boutique',
+      area: 'Dhanmondi',
+    });
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(quota.consume).toHaveBeenCalledWith('GOOGLE_PLACES');
+    expect(result).toMatchObject({
+      placeId: null,
+      hasWebsite: false,
+      skipped: true,
+      skippedReason: 'QUOTA_EXHAUSTED',
+    });
+  });
+
+  it('does not double-consume quota when the caller already checked it', async () => {
+    const fetchImpl = createFetchMock({
+      places: [{ id: 'ChIJ-dhanmondi-boutique' }],
+    });
+    const quota = {
+      consume: vi.fn(async () => ({ allowed: true })),
+    } as unknown as ProviderQuota;
+    const provider = new GooglePlacesProvider({
+      apiKey: 'test-key',
+      fetchImpl: asFetch(fetchImpl),
+      quota,
+    });
+
+    await provider.verify(
+      { businessName: 'Rongdhonu Boutique', area: 'Dhanmondi' },
+      { skipQuotaCheck: true }
+    );
+
+    expect(quota.consume).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it('rejects with GooglePlacesError when the API responds with an error status', async () => {
@@ -151,7 +216,7 @@ describe('GooglePlacesProvider', () => {
     });
 
     await expect(
-      provider.search({ category: 'Clothing', location: 'Dhaka' })
+      provider.verify({ businessName: 'Shop', area: 'Dhanmondi' })
     ).rejects.toBeInstanceOf(GooglePlacesError);
   });
 
@@ -165,22 +230,24 @@ describe('GooglePlacesProvider', () => {
     });
 
     await expect(
-      provider.search({ category: 'Clothing', location: 'Dhaka' })
+      provider.verify({ businessName: 'Shop', area: 'Dhanmondi' })
     ).rejects.toThrow(/invalid field mask/i);
   });
 
-  it('returns an empty business list when no places are found', async () => {
+  it('returns an empty verification when no places are found', async () => {
     const fetchImpl = createFetchMock({ places: [] });
     const provider = new GooglePlacesProvider({
       apiKey: 'test-key',
       fetchImpl: asFetch(fetchImpl),
     });
 
-    const result = await provider.search({
-      category: 'Shoes',
-      location: 'Sylhet',
+    const result = await provider.verify({
+      businessName: 'Unknown Shop',
+      area: 'Zindabazar, Sylhet',
     });
 
-    expect(result.businesses).toEqual([]);
+    expect(result.placeId).toBeNull();
+    expect(result.hasWebsite).toBe(false);
+    expect(result.skipped).toBe(false);
   });
 });

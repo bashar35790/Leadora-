@@ -30,9 +30,7 @@ function getRateLimitRedisClient(): Redis {
   return rateLimitRedisClient;
 }
 
-export function createRedisRateLimitStore(
-  prefix = 'rl:auth:'
-): Store {
+export function createRedisRateLimitStore(prefix = 'rl:auth:'): Store {
   const client = getRateLimitRedisClient();
 
   return new RedisStore({

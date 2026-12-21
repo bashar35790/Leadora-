@@ -1,16 +1,21 @@
 import type { Lead, Prisma, PrismaClient } from '@dokanmela/db';
 import { prisma as defaultPrisma } from '@dokanmela/db';
 import {
+  OSM_FUZZY_MATCH_DISTANCE_METERS,
+  OSM_FUZZY_MATCH_THRESHOLD,
   calculateStringSimilarity,
   normalizeBdPhone,
   normalizeBusinessName,
 } from '@dokanmela/shared';
 
 /** Minimum similarity for a fuzzy name + city duplicate match. */
-export const FUZZY_MATCH_THRESHOLD = 0.88;
+export const FUZZY_MATCH_THRESHOLD = OSM_FUZZY_MATCH_THRESHOLD;
+
+export { OSM_FUZZY_MATCH_DISTANCE_METERS };
 
 export type DedupMatchReason =
   | 'GOOGLE_PLACE_ID'
+  | 'OSM_ID'
   | 'FACEBOOK_URL'
   | 'DOMAIN'
   | 'PHONE'
@@ -31,6 +36,10 @@ export interface DedupCandidate {
   location: string;
   address?: string | null;
   city?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  osmId?: string | null;
+  googlePlaceId?: string | null;
   facebookUrl?: string | null;
   facebookPageId?: string | null;
   hasActiveFacebook?: boolean;
@@ -50,6 +59,27 @@ export interface DedupResult {
   lead: Lead;
   isNew: boolean;
   matchedBy: DedupMatchReason | null;
+}
+
+const EARTH_RADIUS_METERS = 6_371_000;
+
+/** Great-circle distance in meters between two WGS84 coordinates. */
+export function haversineDistanceMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;
+  const dLat = toRadians(lat2 - lat1);
+  const dLon = toRadians(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) *
+      Math.cos(toRadians(lat2)) *
+      Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS_METERS * c;
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -90,14 +120,34 @@ function normalizeFacebookUrl(value: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function cleanOsmId(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+function hasCoordinates(value: {
+  latitude?: number | null;
+  longitude?: number | null;
+}): value is { latitude: number; longitude: number } {
+  return (
+    typeof value.latitude === 'number' &&
+    Number.isFinite(value.latitude) &&
+    typeof value.longitude === 'number' &&
+    Number.isFinite(value.longitude)
+  );
+}
+
 /**
  * Resolves duplicate leads using an ordered matching cascade:
  *
  * 1. Google Place ID (`LeadSource.externalId` with provider `GOOGLE_PLACES`)
- * 2. Canonical Facebook URL
- * 3. Canonical normalized domain
- * 4. E.164 normalized phone
- * 5. Fuzzy business name + city (similarity >= 0.88)
+ * 2. OpenStreetMap ID (`Lead.osmId` / OSM source `externalId`)
+ * 3. Canonical Facebook URL
+ * 4. Canonical normalized domain
+ * 5. E.164 normalized phone
+ * 6. Fuzzy business name + same city, requiring Haversine distance <= 150 m
+ *    when both records have coordinates (falls back to same-city name match
+ *    when coordinates are missing).
  *
  * Creation races that violate a unique constraint (`P2002`) are resolved by
  * re-running the cascade and returning the winning lead instead of throwing.
@@ -105,10 +155,17 @@ function normalizeFacebookUrl(value: string | null | undefined): string | null {
 export class DedupService {
   constructor(private readonly client: PrismaClient = defaultPrisma) {}
 
-  async findExistingLead(candidate: DedupCandidate): Promise<DedupMatch | null> {
+  async findExistingLead(
+    candidate: DedupCandidate
+  ): Promise<DedupMatch | null> {
     const byPlaceId = await this.findByGooglePlaceId(candidate);
     if (byPlaceId) {
       return byPlaceId;
+    }
+
+    const byOsmId = await this.findByOsmId(candidate);
+    if (byOsmId) {
+      return byOsmId;
     }
 
     const byFacebook = await this.findByFacebookUrl(candidate);
@@ -133,7 +190,11 @@ export class DedupService {
     const existing = await this.findExistingLead(candidate);
 
     if (existing) {
-      return { lead: existing.lead, isNew: false, matchedBy: existing.matchedBy };
+      return {
+        lead: existing.lead,
+        isNew: false,
+        matchedBy: existing.matchedBy,
+      };
     }
 
     return this.createLead(candidate);
@@ -166,19 +227,43 @@ export class DedupService {
   private async findByGooglePlaceId(
     candidate: DedupCandidate
   ): Promise<DedupMatch | null> {
-    const externalId = candidate.source?.externalId?.trim();
     const provider = candidate.source?.provider?.trim();
+    const externalId =
+      candidate.googlePlaceId?.trim() ||
+      (provider === 'GOOGLE_PLACES'
+        ? candidate.source?.externalId?.trim()
+        : undefined);
 
-    if (!externalId || provider !== 'GOOGLE_PLACES') {
+    if (!externalId) {
       return null;
     }
 
     const source = await this.client.leadSource.findFirst({
-      where: { provider, externalId },
+      where: { provider: 'GOOGLE_PLACES', externalId },
       include: { lead: true },
     });
 
     return source ? { lead: source.lead, matchedBy: 'GOOGLE_PLACE_ID' } : null;
+  }
+
+  private async findByOsmId(
+    candidate: DedupCandidate
+  ): Promise<DedupMatch | null> {
+    const osmId =
+      cleanOsmId(candidate.osmId) ??
+      (candidate.source?.provider === 'OSM'
+        ? cleanOsmId(candidate.source.externalId)
+        : null);
+
+    if (!osmId) {
+      return null;
+    }
+
+    const lead = await this.client.lead.findUnique({
+      where: { osmId },
+    });
+
+    return lead ? { lead, matchedBy: 'OSM_ID' } : null;
   }
 
   private async findByFacebookUrl(
@@ -247,14 +332,41 @@ export class DedupService {
     });
 
     let best: { lead: Lead; similarity: number } | null = null;
+    const candidateHasCoordinates = hasCoordinates(
+      candidate as {
+        latitude?: number | null;
+        longitude?: number | null;
+      }
+    );
 
     for (const lead of candidates) {
+      if (lead.city && lead.city.toLowerCase() !== city.toLowerCase()) {
+        continue;
+      }
+
       const similarity = calculateStringSimilarity(
         businessName,
         lead.businessName
       );
 
-      if (similarity >= FUZZY_MATCH_THRESHOLD && (!best || similarity > best.similarity)) {
+      if (similarity < FUZZY_MATCH_THRESHOLD) {
+        continue;
+      }
+
+      if (candidateHasCoordinates && hasCoordinates(lead)) {
+        const distance = haversineDistanceMeters(
+          candidate.latitude as number,
+          candidate.longitude as number,
+          lead.latitude,
+          lead.longitude
+        );
+
+        if (distance > OSM_FUZZY_MATCH_DISTANCE_METERS) {
+          continue;
+        }
+      }
+
+      if (!best || similarity > best.similarity) {
         best = { lead, similarity };
       }
     }
@@ -270,6 +382,17 @@ export class DedupService {
       location: candidate.location.trim(),
       address: candidate.address ?? null,
       city: candidate.city ?? null,
+      latitude:
+        typeof candidate.latitude === 'number' &&
+        Number.isFinite(candidate.latitude)
+          ? candidate.latitude
+          : null,
+      longitude:
+        typeof candidate.longitude === 'number' &&
+        Number.isFinite(candidate.longitude)
+          ? candidate.longitude
+          : null,
+      osmId: cleanOsmId(candidate.osmId),
       facebookUrl: normalizeFacebookUrl(candidate.facebookUrl),
       facebookPageId: candidate.facebookPageId ?? null,
       hasActiveFacebook:

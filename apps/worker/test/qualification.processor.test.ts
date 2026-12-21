@@ -201,13 +201,23 @@ describe('QualificationProcessor', () => {
         leadId: LEAD_ID,
         outreachLanguage: 'bn',
         force: undefined,
-        lead: expect.objectContaining({
+        hasPublicPhone: true,
+        leadRecord: expect.objectContaining({
           businessName: 'Rongdhonu Boutique',
-          facebookEvidence: expect.stringContaining(
-            'Eid collection of panjabi and sharee'
-          ),
-          contactPhone: '+8801799000111',
-          contactEmail: 'hello@rongdhonu.test',
+          facebookUrl: 'https://facebook.com/rongdhonu',
+          websiteStatus: WebsiteStatus.NO_WEBSITE_FOUND,
+          contacts: expect.arrayContaining([
+            expect.objectContaining({ value: '+8801799000111' }),
+            expect.objectContaining({ value: 'hello@rongdhonu.test' }),
+          ]),
+          sources: expect.arrayContaining([
+            expect.objectContaining({
+              metadata: expect.objectContaining({
+                about:
+                  'Eid collection of panjabi and sharee. Order via inbox with cash on delivery.',
+              }),
+            }),
+          ]),
         }),
       })
     );
@@ -267,6 +277,9 @@ describe('QualificationProcessor', () => {
       totalScore: 100,
       evidenceHash: EVIDENCE_HASH,
       outreachLanguage: 'bn',
+      qualificationStatus: 'QUALIFIED',
+      providerName: null,
+      modelName: null,
     });
   });
 

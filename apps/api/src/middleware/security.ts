@@ -31,10 +31,7 @@ export function securityHeaders(): RequestHandler {
 
 export function apiSecurityHeaders(): RequestHandler {
   return (_req, res, next) => {
-    const csp = [
-      "default-src 'none'",
-      "frame-ancestors 'none'",
-    ].join('; ');
+    const csp = ["default-src 'none'", "frame-ancestors 'none'"].join('; ');
 
     res.setHeader('Content-Security-Policy', csp);
     res.setHeader('X-Frame-Options', 'DENY');

@@ -67,8 +67,8 @@ All code and packages reside directly within the root workspace:
   - `docker-compose.yml`
   - `.env.example`
 - **Responsibility**: Create Docker Compose file specifying PostgreSQL 16 on port 5432 and Redis 7 on port 6379 with persistent named volumes and container health checks. Create `.env.example` defining all required system variables:
-  `NODE_ENV=development`, `API_PORT=5000`, `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/dokanmela?schema=public`, `REDIS_URL=redis://localhost:6379`, `JWT_SECRET=default-jwt-secret-key-replace-in-production`, `GEMINI_MODEL=gemini-2.5-flash`, `GEMINI_API_KEY=`, `BRAVE_SEARCH_API_KEY=`, `GOOGLE_PLACES_API_KEY=`, `USE_MOCK_PROVIDERS=true`, `ENABLE_BROWSER_INSPECTION=false`, `SEED_ADMIN_EMAIL=admin@dokanmela.local`, `SEED_ADMIN_PASSWORD=change-me-in-production`. Note that `JWT_SECRET` is shared between API and Web using `HS256`.
-- **Verification**: Run `docker compose config` to validate compose syntax.
+  `NODE_ENV=development`, `API_PORT=5000`, `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/dokanmela?schema=public`, `REDIS_URL=redis://localhost:6379`, `JWT_SECRET=default-jwt-secret-key-replace-in-production`, `SEED_ADMIN_EMAIL=admin@dokanmela.local`, `SEED_ADMIN_PASSWORD=change-me-in-production`, `USE_MOCK_PROVIDERS=true`, `ENABLE_BROWSER_INSPECTION=false`, `GOOGLE_PLACES_API_KEY=`, `BRAVE_SEARCH_API_KEY=`, `OSM_OVERPASS_URL=`, `PLACES_DAILY_LIMIT=`, `BRAVE_DAILY_LIMIT=`, `OSM_DAILY_LIMIT=`, `GEMINI_DAILY_LIMIT=`, `GROK_DAILY_LIMIT=`, `AI_PROVIDER_ORDER=gemini,grok`, `GEMINI_API_KEY=`, `GEMINI_MODEL=`, `XAI_API_KEY=`, `XAI_MODEL=`, `XAI_BASE_URL=https://api.x.ai/v1`, `OPENAI_COMPAT_NAME=`, `OPENAI_COMPAT_BASE_URL=`, `OPENAI_COMPAT_API_KEY=`, `OPENAI_COMPAT_MODEL=`, `AI_PROVIDER_COOLDOWN_SECONDS=3600`, `AI_CALL_DELAY_MS=1000`. Keep `GEMINI_MODEL`, `XAI_MODEL`, and `OPENAI_COMPAT_MODEL` empty (no hardcoded model names). Add a comment that `GOOGLE_PLACES_API_KEY` uses a Maps Demo Key for prototype only (subject to Google demo-key terms and per-API daily limits); production requires a standard key and terms review, and Google's demo limits are never hardcoded. Note that `JWT_SECRET` is shared between API and Web using `HS256`.
+- **Verification**: Run `docker compose config` to validate compose syntax and confirm `.env.example` lists every env variable referenced by the discovery, quota, and AI fallback chain tasks.
 - **Git Commit**: `Add Docker Compose configuration and complete environment template`
 
 ### Task 1.3: Create Shared Domain Types, Enums, Constants, and Vitest Config
@@ -133,8 +133,9 @@ All code and packages reside directly within the root workspace:
   - `packages/db/tsconfig.json`
   - `packages/db/prisma/schema.prisma`
   - `packages/db/src/index.ts`
-- **Responsibility**: Create `@dokanmela/db` containing the complete Prisma schema with 15 models:
+- **Responsibility**: Create `@dokanmela/db` containing the complete Prisma schema with 15 models (model count stays exactly 15; field/enum adjustments only):
   `User`, `SearchJob`, `JobRun`, `SearchJobLead`, `Lead`, `LeadContact`, `LeadSource`, `LeadScore`, `AiQualification`, `LeadNote`, `ActivityLog`, `ExportHistory`, `ExportLeadItem`, `SearchKeyword`, and `AppSetting` (`key` String @id, `value` Json, `updatedById` String?, `updatedAt` DateTime @updatedAt). Export typed client singleton (`prisma`).
+  Include the discovery/AI schema updates: `QualificationStatus` enum (`PENDING`, `QUALIFIED`, `FAILED`) on `Lead.qualificationStatus` (`@default(PENDING)`), `Lead.latitude` (`Float?`), `Lead.longitude` (`Float?`), `Lead.osmId` (`String? @unique`), and `@@index([qualificationStatus])`; `JobStatus.PARTIAL` for quota-exhausted resumable jobs; document `LeadSource.provider` values as `OSM`, `GOOGLE_PLACES`, `BRAVE_SEARCH`, `META_API`, `DIRECT_PROBE`; add `AiQualification.providerName` (`String?`) and `AiQualification.modelName` (`String?`).
 - **Verification**: Run `pnpm --filter @dokanmela/db prisma validate` to confirm schema validity.
 - **Git Commit**: `Create database package with 15 Prisma models and client export`
 
@@ -467,33 +468,33 @@ All code and packages reside directly within the root workspace:
 
 - **Target Files**:
   - `packages/core/src/providers/provider.factory.ts`
-- **Responsibility**: Implement a generalized provider factory returning real or mock provider instances based on `USE_MOCK_PROVIDERS` and the presence of API keys in environment, covering discovery, search, AI, and sheets providers.
-- **Verification**: Write unit tests asserting mock providers are returned when `USE_MOCK_PROVIDERS=true`.
-- **Git Commit**: `Implement generalized provider factory pattern with offline mock fallback`
+- **Responsibility**: Implement a generalized provider factory returning real or mock provider instances based on `USE_MOCK_PROVIDERS` and the presence of API keys in environment, covering discovery (`OsmOverpassProvider`, Google Places verify mode, mock), search (`BraveSearchProvider`), AI (providers selected via `AI_PROVIDER_ORDER`: Gemini, Grok, generic OpenAI-compatible, mock), and sheets providers. Providers without a key or required model/base-URL config are skipped rather than throwing.
+- **Verification**: Write unit tests asserting mock providers are returned when `USE_MOCK_PROVIDERS=true` and env-configured providers are skipped (not errored) when keys are missing.
+- **Git Commit**: `Extend generalized provider factory for OSM and environment-configured AI providers`
 
 ### Task 3.3: Implement Mock Discovery Provider with Bangladeshi Datasets
 
 - **Target Files**:
   - `packages/core/src/providers/discovery/mock-discovery.provider.ts`
   - `packages/core/src/providers/discovery/mock-data.ts`
-- **Responsibility**: Create mock discovery provider that returns realistic Bangladeshi businesses across categories (Clothing, Cosmetics, Shoes) in Dhaka and Chattogram, including authentic BD phone numbers, Facebook URLs, and website candidates.
-- **Verification**: Verify mock provider returns structured business items with realistic Bangladeshi attributes.
-- **Git Commit**: `Implement mock discovery provider with realistic Bangladeshi business data`
+- **Responsibility**: Create mock discovery provider that returns realistic Bangladeshi businesses across categories (Clothing, Cosmetics, Shoes) in Dhaka and Chattogram, including authentic BD phone numbers, Facebook URLs, and website candidates. Mock data must cover both **OSM-style** results (`provider=OSM`, `osmId`, OSM tag-mapped name/phone/website/facebook/lat/lon) and **Places-style** results (Google Place ID, `websiteUri` verify-mode outcome) so orchestrator, dedup, and verify-mode flows can be tested offline.
+- **Verification**: Verify mock provider returns structured business items of both OSM-style and Places-style shapes with realistic Bangladeshi attributes.
+- **Git Commit**: `Extend mock discovery provider with OSM-style and Google Places-style results`
 
-### Task 3.4: Implement Google Places API (New) Text Search Provider
+### Task 3.4: Implement Google Places API (New) Verify-Mode Provider
 
 - **Target Files**:
   - `packages/core/src/providers/discovery/google-places.provider.ts`
-- **Responsibility**: Implement Google Places (New) client using `https://places.googleapis.com/v1/places:searchText` with strict field masks (`places.id`, `places.displayName`, `places.formattedAddress`, `places.websiteUri`, `places.internationalPhoneNumber`).
-- **Verification**: Unit test request payload formation and field mask header assertion.
-- **Git Commit**: `Implement Google Places New API text search provider with field masks`
+- **Responsibility**: Implement Google Places (New) client using `GOOGLE_PLACES_API_KEY` **in verify mode only**: for a lead from another source, search by business name + area (`https://places.googleapis.com/v1/places:searchText`) with strict field mask `places.id`, `places.websiteUri`, and read `websiteUri` only to decide whether an independent website exists. Prototype uses a Maps Demo Key (subject to Google demo-key terms and per-API daily limits; never hardcode limits); production needs a standard key and terms review. Return Place ID + website decision; do not persist Places name/phone/address.
+- **Verification**: Unit test request payload formation (name + area query) and field-mask header assertion; verify verify-mode result only exposes Place ID and website decision, and check `ProviderQuota` before calling.
+- **Git Commit**: `Implement Google Places verify-mode lookup with minimal field masks`
 
 ### Task 3.5: Implement Place Details and TTL Caching Metadata Tracking
 
 - **Target Files**:
   - `packages/core/src/services/places-cache.service.ts`
-- **Responsibility**: Implement caching metadata tracker that assigns 30-day refresh TTL (`LeadSource.refreshAfter`) to Google Places derived fields, storing Place ID permanently in `LeadSource.externalId`.
-- **Verification**: Test that newly created Google Places leads have valid `refreshAfter` timestamps.
+- **Responsibility**: Implement caching metadata tracker that assigns `refreshAfter` (short-lived cache TTL, e.g. 30 days per policy) to any non-ID Google Places derived fields, and stores Place ID permanently in `LeadSource.externalId` (provider `GOOGLE_PLACES`). After `refreshAfter`, cached non-ID Places fields are treated as stale and refreshed/purged; Google name, phone, and address are never retained as long-term lead database fields.
+- **Verification**: Test that Google Places leads/sources have valid `refreshAfter` timestamps and that non-ID cached fields are not exposed or persisted beyond TTL.
 - **Git Commit**: `Add Google Places TTL caching metadata service for policy compliance`
 
 ### Task 3.6: Create docs/compliance and Audit Brave Search Storage Terms
@@ -501,7 +502,7 @@ All code and packages reside directly within the root workspace:
 - **Target Files**:
   - `docs/compliance/search-storage-policy.md`
   - `packages/core/src/providers/search/brave-query-builder.ts`
-- **Responsibility**: Create `docs/compliance/` directory and document Brave Search API storage policy and compliance guidelines. Create targeted query builder producing structured search expressions (`site:facebook.com "{Category}" "{Location}" Bangladesh`). (Note: Raw search results are not cached in Redis until explicit compliance audit).
+- **Responsibility**: Create `docs/compliance/` directory and document Brave Search API storage policy and compliance guidelines. Create targeted query builder producing structured search expressions (`site:facebook.com "{Category}" "{Location}" Bangladesh`) so Brave finds Facebook page URLs and website candidates. Keep the storage-terms audit mandatory: raw search results are transient and never cached in Redis/PostgreSQL until explicit compliance audit/agreement.
 - **Verification**: Unit test query builder with various Bangladeshi city and category combinations.
 - **Git Commit**: `Implement search query builder and document search API compliance policies`
 
@@ -509,25 +510,91 @@ All code and packages reside directly within the root workspace:
 
 - **Target Files**:
   - `packages/core/src/providers/search/brave-search.provider.ts`
-- **Responsibility**: Implement `BraveSearchProvider` querying the Brave Search API endpoint with rate limiting and error backoff, parsing candidate website and Facebook links from snippets.
-- **Verification**: Test response parser extracting Facebook page URLs and contact domains from search results.
-- **Git Commit**: `Implement Brave Search provider for finding Facebook and website footprints`
+- **Responsibility**: Implement `BraveSearchProvider` querying the Brave Search API endpoint with rate limiting, `ProviderQuota` checks, and error backoff, parsing Facebook page URLs and website candidates from snippets. Results stay in-memory for the run (only derived facts like Facebook URL/domain are persisted per the Task 3.6 policy).
+- **Verification**: Test response parser extracting Facebook page URLs and candidate website domains from search results; verify quota exhaustion skips gracefully.
+- **Git Commit**: `Implement Brave Search provider for finding Facebook pages and website candidates`
 
 ### Task 3.8: Implement Discovery Ingestion Service in packages/core
 
 - **Target Files**:
   - `packages/core/src/services/discovery-ingestion.service.ts`
-- **Responsibility**: Implement ingestion coordinator that runs discovered business items through `DedupService` cascade, creating `SearchJobLead` relations and tagging `isNew: boolean`.
-- **Verification**: Ingest identical business twice and assert only one `Lead` record exists with associated sources.
+- **Responsibility**: Implement ingestion coordinator that runs discovered business items through the updated `DedupService` cascade, creating `SearchJobLead` relations and tagging `isNew: boolean`. Persist new source fields (`latitude`, `longitude`, `osmId`, `Lead.qualificationStatus=PENDING` default), `LeadSource` provider/externalId/refreshAfter, and OSM attribution metadata.
+- **Verification**: Ingest identical business twice (including OSM-style and Places-style items) and assert only one `Lead` record exists with associated sources.
 - **Git Commit**: `Connect deduplication service to discovery ingestion pipeline`
 
-### Task 3.9: Write Unit and Integration Tests for Discovery Pipeline
+### Task 3.9: Extend Shared Domain Enums, Types, and Constants for OSM and Qualification Status
+
+- **Target Files**:
+  - `packages/shared/src/types/enums.ts`
+  - `packages/shared/src/types/models.ts`
+  - `packages/shared/src/constants/osm.ts`
+  - `packages/shared/src/index.ts`
+- **Responsibility**: Add `QualificationStatus` (`PENDING`, `QUALIFIED`, `FAILED`) and `JobStatus.PARTIAL` to shared enums; extend the Lead model interface with `latitude`, `longitude`, `osmId`, `qualificationStatus`; document `LeadSource.provider` values (`OSM`, `GOOGLE_PLACES`, `BRAVE_SEARCH`, `META_API`, `DIRECT_PROBE`); add OSM constants: supported shop tags (`shop=clothes|boutique|cosmetics|shoes|gift` etc.), tag-to-field mapping (`name`, `phone`/`contact:phone`, `website`/`contact:website`, `contact:facebook`, `lat`/`lon`), attribution text `© OpenStreetMap contributors`, and fuzzy-match distance threshold (~150 m).
+- **Verification**: Run `pnpm --filter @dokanmela/shared build` and unit tests asserting the new enums, constants, and attribution text.
+- **Git Commit**: `Add shared OSM constants and qualification status types`
+
+### Task 3.10: Implement OsmOverpassProvider with Area-Scoped Queries
+
+- **Target Files**:
+  - `packages/core/src/providers/discovery/osm-overpass.provider.ts`
+  - `packages/core/src/providers/discovery/osm-overpass.provider.test.ts`
+- **Responsibility**: Implement `OsmOverpassProvider` (`DiscoveryProvider`) querying the Overpass API (`OSM_OVERPASS_URL`) for OSM shop tags (`shop=clothes|boutique|cosmetics|shoes|gift` etc.) by **small named areas** (e.g. Mirpur 1, Mirpur 10, Dhanmondi) — never all of Dhaka at once. Map tags `name`, `phone` / `contact:phone`, `website` / `contact:website`, `contact:facebook`, `lat` / `lon`; return `provider=OSM` with `osmId`. Enforce one request at a time, inter-request delay, request timeout, and bounded retry with exponential backoff; check `ProviderQuota` before each request and skip gracefully when exhausted.
+- **Verification**: Mocked-fetch unit tests assert area-scoped query generation (no city-wide query), tag mapping, serial requests with delay, timeout/retry/backoff, and quota-exhausted skip.
+- **Git Commit**: `Implement OpenStreetMap Overpass provider with area-scoped rate-limited queries`
+
+### Task 3.11: Implement ProviderQuota Service with Redis and AppSetting Fallback
+
+- **Target Files**:
+  - `packages/core/src/services/provider-quota.service.ts`
+  - `packages/core/src/services/provider-quota.service.test.ts`
+- **Responsibility**: Implement daily counters per provider in Redis (day-bucketed keys) with fallback to `AppSetting` when Redis is unavailable. Read limits from env (`PLACES_DAILY_LIMIT`, `BRAVE_DAILY_LIMIT`, `OSM_DAILY_LIMIT`, optional AI limits) — never hardcode Google demo-key limits. Expose check/consume/increment, exhaustion checks, and graceful skip signal; if both Redis and `AppSetting` are unavailable, treat the provider as exhausted and skip to avoid quota overruns. Add per-provider cooldown tracking used by `AiProviderChain` (default 3600s, configurable via `AI_PROVIDER_COOLDOWN_SECONDS`). Store only counters/cooldown metadata, never search results.
+- **Verification**: Unit tests cover increments, exhaustion skip, AppSetting fallback when Redis throws, cooldown set/expiry, and daily rollover reset.
+- **Git Commit**: `Add provider quota and cooldown service with Redis and AppSetting fallback`
+
+### Task 3.12: Extend DedupService Matching Priority with OSM ID and Distance-Aware Fuzzy Match
+
+- **Target Files**:
+  - `packages/core/src/services/dedup.service.ts`
+  - `packages/core/test/dedup.service.test.ts`
+- **Responsibility**: Extend the `DedupService` cascade to match priority: Google Place ID > `osmId` > canonical Facebook URL > canonical domain > E.164 phone > fuzzy name + distance under about 150 m (same city, Haversine on `latitude`/`longitude`; fall back to same-city name similarity when coordinates are missing). Ensure `P2002` handling also covers the new `osmId` unique index.
+- **Verification**: Unit tests with mocked Prisma verify each priority level, the ~150 m distance boundary, same-city requirement, coordinate-missing fallback, and `osmId` race-condition handling.
+- **Git Commit**: `Extend deduplication cascade with OSM ID and distance-aware fuzzy matching`
+
+### Task 3.13: Implement DiscoveryOrchestrator with Verify-Mode Google Enrichment and Partial Jobs
+
+- **Target Files**:
+  - `packages/core/src/services/discovery-orchestrator.service.ts`
+  - `packages/core/src/services/discovery-orchestrator.service.test.ts`
+- **Responsibility**: Implement `DiscoveryOrchestrator` in `packages/core` that runs enabled discovery providers (OSM Overpass, Brave Search, mock), merges results through `DedupService`, and gates each provider call with `ProviderQuota`. For leads from other sources, invoke Google Places verify mode (name + area, `websiteUri` only) to decide whether an independent website exists, persisting Place ID and `refreshAfter`. When a provider is exhausted, skip it gracefully and mark the search job `PARTIAL` so it is resumable next day when daily counters reset (dedup keeps resumes idempotent). Never cache raw provider search results.
+- **Verification**: Unit tests with mocked providers/quota assert merge/dedup, verify-mode enrichment for non-Google leads, partial marking on exhaustion, and resumability after quota reset.
+- **Git Commit**: `Add discovery orchestrator with verify-mode enrichment and partial-job handling`
+
+### Task 3.14: Document Google Places Demo Key, OpenStreetMap ODbL Attribution, and AI Provider Privacy Policies
+
+- **Target Files**:
+  - `docs/compliance/google-places-policy.md`
+  - `docs/compliance/osm-attribution.md`
+  - `docs/compliance/ai-provider-privacy.md`
+- **Responsibility**: Document compliance policies: (1) Google Places demo-key prototype-only usage, per-API daily limits not hardcoded, production standard key + terms review, verify-mode-only lookups, permanent Place ID, short-lived cache for other Places fields governed by `refreshAfter`; (2) OpenStreetMap ODbL storage allowance with attribution `© OpenStreetMap contributors`, Overpass usage limits (small areas, one request at a time, delay/timeout/backoff), and attribution placement in README and UI footer; (3) AI providers receive only public business evidence (name, category, public snippets, source URLs), never user data/internal notes, and no provider data-sharing or training program is enabled.
+- **Verification**: Review documents against plan compliance section and confirm all required attribution and privacy statements are present.
+- **Git Commit**: `Document Google Places, OpenStreetMap, and AI provider compliance policies`
+
+### Task 3.15: Write Unit and Integration Tests for Discovery Pipeline
 
 - **Target Files**:
   - `packages/core/test/discovery-provider.test.ts`
-- **Responsibility**: Write comprehensive mocked tests for Google Places, Brave Search, and ingestion deduplication.
+- **Responsibility**: Write comprehensive mocked tests for `OsmOverpassProvider`, Google Places verify mode, `BraveSearchProvider`, `ProviderQuota`, extended dedup matching, `DiscoveryOrchestrator` (partial/resume), ingestion deduplication, and mock provider OSM-style/Places-style data shapes.
 - **Verification**: Run `pnpm test` and assert all discovery tests pass.
-- **Git Commit**: `Add unit and integration tests for discovery providers and ingestion pipeline`
+- **Git Commit**: `Add unit and integration tests for discovery providers, orchestrator, and quotas`
+
+### Task 3.16: Add OpenStreetMap Attribution Footer to Dashboard UI
+
+- **Target Files**:
+  - `apps/web/src/components/layout/footer.tsx`
+  - `apps/web/src/app/(dashboard)/layout.tsx`
+- **Responsibility**: Add a dashboard footer (rendered in the dashboard layout) displaying the OpenStreetMap attribution text and link: **"© OpenStreetMap contributors"** (linking to `https://www.openstreetmap.org/copyright`) wherever OSM-derived lead data is shown. README attribution is added in Task 8.6.
+- **Verification**: Render dashboard layout and confirm the attribution text/link appears in the footer; include a component test or manual visual check.
+- **Git Commit**: `Add OpenStreetMap attribution footer to dashboard layout`
 
 ---
 
@@ -597,13 +664,13 @@ All code and packages reside directly within the root workspace:
 
 ---
 
-## Phase 5: Contact Extraction & Gemini AI Qualification Engine (packages/core)
+## Phase 5: Contact Extraction & AI Qualification Engine (packages/core)
 
 ### Task 5.1: Implement ContactExtractorService for Public Phone and Email
 
 - **Target Files**:
   - `packages/core/src/services/contact-extractor.service.ts`
-- **Responsibility**: Implement regex-based extraction of public phone numbers and email addresses from public page text, meta descriptions, and Google Places details. Validate emails via RFC 5322 regex and normalize phones to E.164.
+- **Responsibility**: Implement regex-based extraction of public phone numbers and email addresses from public page text and meta descriptions (plus provider fields permitted by policy, e.g. OSM phone/website tags). Validate emails via RFC 5322 regex and normalize phones to E.164. Do not source contacts from persisted Google Places name/phone/address fields beyond the short-lived TTL cache policy.
 - **Verification**: Verify extraction handles mixed Bangladeshi phone representations and filters placeholder emails.
 - **Git Commit**: `Implement public contact extractor for phone numbers and email addresses`
 
@@ -615,36 +682,90 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Attempt creating a contact without sourceUrl and assert Prisma validation fails.
 - **Git Commit**: `Add mandatory source attribution and timestamp logging for lead contacts`
 
-### Task 5.3: Setup @google/genai SDK Wrapper with Dynamic Model Selection
+### Task 5.3: Define Unified AI Provider Interface and Qualification Zod Schema
+
+- **Target Files**:
+  - `packages/core/src/providers/ai/ai.interface.ts`
+  - `packages/shared/src/schemas/qualification.ts`
+  - `packages/shared/src/schemas/index.ts`
+- **Responsibility**: Define one provider interface `qualify(input: QualificationInput) -> QualificationJson` implemented by all AI providers, validated by the same shared Zod schema (including `hasProductShowcase` + `productEvidenceSnippet`, `hasOnlineOrdering` + `orderingEvidenceSnippet`, summary, pitch, outreach angle). `QualificationInput` may contain only public business evidence — name, category, public snippets, source URLs, outreach language — and must exclude user data, internal notes, and activity history. Provider results carry `providerName` and `modelName`; provider failures are classified (quota/429, 5xx/timeout, bad-request 4xx, schema-invalid).
+- **Verification**: TypeScript compiles and Zod schema unit tests accept valid and reject invalid/partial qualification JSON.
+- **Git Commit**: `Define unified AI provider contract and qualification validation schema`
+
+### Task 5.4: Setup @google/genai SDK Wrapper with Dynamic Model Selection
 
 - **Target Files**:
   - `packages/core/src/providers/ai/gemini-client.ts`
-- **Responsibility**: Initialize official `@google/genai` client using `process.env.GEMINI_MODEL` (e.g. `gemini-2.5-flash`), with runtime validation ensuring model name is never hardcoded.
-- **Verification**: Verify client initializes and throws a clean error if `GEMINI_API_KEY` is missing in live mode.
-- **Git Commit**: `Configure official Google GenAI client with dynamic model environment loading`
+- **Responsibility**: Initialize official `@google/genai` client using `process.env.GEMINI_API_KEY` and `process.env.GEMINI_MODEL` with runtime validation ensuring the model name is never hardcoded and no default model is assumed. A missing key means Gemini is unavailable and skipped, not an error.
+- **Verification**: Verify client initializes when key+model are set and reports unavailable/skipped when `GEMINI_API_KEY` is missing.
+- **Git Commit**: `Configure official Google GenAI client with environment-driven model selection`
 
-### Task 5.4: Implement Mock AI Qualification Provider
+### Task 5.5: Implement GeminiProvider with Structured Output and Zod Validation
+
+- **Target Files**:
+  - `packages/core/src/providers/ai/gemini.provider.ts`
+  - `packages/core/src/providers/ai/gemini.provider.test.ts`
+- **Responsibility**: Implement `GeminiProvider` using `@google/genai` with strict JSON schema enforcement (`responseSchema`) through the unified `qualify(input)` interface. Validate output with the shared Zod schema; invalid output counts as a provider failure. Classify errors (429/quota with bounded exponential backoff, 5xx/timeout, bad-request 4xx). Enforce optional daily cap via `ProviderQuota` (`GEMINI_DAILY_LIMIT`) and per-call delay. Return `providerName=gemini` and `modelName` from `GEMINI_MODEL`.
+- **Verification**: Mocked SDK tests verify structured request, Zod validation, invalid-output failure, and error classification.
+- **Git Commit**: `Implement Gemini qualification provider with structured output validation`
+
+### Task 5.6: Implement GrokProvider for xAI OpenAI-Compatible API
+
+- **Target Files**:
+  - `packages/core/src/providers/ai/grok.provider.ts`
+  - `packages/core/src/providers/ai/grok.provider.test.ts`
+- **Responsibility**: Implement `GrokProvider` using xAI's OpenAI-compatible API with base URL, model, and key read from env only (`XAI_BASE_URL`, `XAI_MODEL`, `XAI_API_KEY`). Implement the unified `qualify(input)` interface with the same shared Zod validation, error classification, and optional `GROK_DAILY_LIMIT` check. Missing key/model/base URL skips the provider without error. Return `providerName=grok` and the env model name.
+- **Verification**: Mocked HTTP tests verify request construction from env, Zod validation, invalid JSON/schema failure, and missing-config skip.
+- **Git Commit**: `Implement Grok qualification provider using environment-configured xAI API`
+
+### Task 5.7: Implement Generic OpenAiCompatibleProvider for Env-Only Providers
+
+- **Target Files**:
+  - `packages/core/src/providers/ai/openai-compatible.provider.ts`
+  - `packages/core/src/providers/ai/openai-compatible.provider.test.ts`
+- **Responsibility**: Implement a generic `OpenAiCompatibleProvider` configured entirely through environment variables (`OPENAI_COMPAT_NAME`, `OPENAI_COMPAT_BASE_URL`, `OPENAI_COMPAT_API_KEY`, `OPENAI_COMPAT_MODEL`) so other free-tier providers can be added without code changes. Same unified `qualify(input)` interface, shared Zod validation, error classification, and reporting of `providerName` from `OPENAI_COMPAT_NAME` and env `modelName`. Missing any required var skips registration without error.
+- **Verification**: Unit test registers and calls the provider using only env values; verify missing vars skip and invalid output fails validation.
+- **Git Commit**: `Add generic OpenAI-compatible AI provider configured through environment`
+
+### Task 5.8: Implement Mock AI Qualification Provider
 
 - **Target Files**:
   - `packages/core/src/providers/ai/mock-ai.provider.ts`
-- **Responsibility**: Implement mock AI provider returning realistic structured qualification JSON (Bangla/English sales pitch, product catalog summary, evidence snippets) when `USE_MOCK_PROVIDERS=true`.
-- **Verification**: Verify mock provider returns structured responses conforming to the qualification schema.
+- **Responsibility**: Implement the mock AI provider through the unified `qualify(input)` interface returning realistic structured qualification JSON (Bangla/English sales pitch, product catalog summary, evidence snippets) when `USE_MOCK_PROVIDERS=true`, with `providerName=mock` and `modelName=mock`.
+- **Verification**: Verify mock provider returns structured responses conforming to the shared qualification Zod schema.
 - **Git Commit**: `Implement mock AI qualification provider for offline testing and development`
 
-### Task 5.5: Implement Gemini AI Qualification Service with Structured Output
+### Task 5.9: Implement AiProviderChain with Fallback, Cooldown, and Call Pacing
+
+- **Target Files**:
+  - `packages/core/src/providers/ai/ai-provider.chain.ts`
+- **Responsibility**: Implement `AiProviderChain` that builds the ordered provider list from `AI_PROVIDER_ORDER` via the provider factory, skipping providers without keys/config (not an error). Fall through to the next provider on 429/quota, 5xx, timeouts, and schema-validation failures. Do **not** fall through on bad-request 4xx: stop and log those as bugs (non-retryable). After a quota error set a per-provider cooldown via `ProviderQuota` (default 1 hour, configurable `AI_PROVIDER_COOLDOWN_SECONDS`) and skip cooled-down providers on subsequent calls. Add a delay between outbound calls (`AI_CALL_DELAY_MS`, default 1000ms) and bounded exponential backoff on 429 before cooldown/fallthrough. Return the successful qualification with `providerName`/`modelName`, or a structured all-failed outcome without inventing any fields.
+- **Verification**: TypeScript compiles; fallback/cooldown/pacing behavior is verified by the mocked provider tests added in Task 5.16.
+- **Git Commit**: `Implement AI provider fallback chain with cooldowns and call pacing`
+
+### Task 5.10: Implement Deterministic Qualification Pre-Filter and Privacy-Safe Evidence Builder
+
+- **Target Files**:
+  - `packages/core/src/services/qualification-pre-filter.service.ts`
+- **Responsibility**: Implement a deterministic pre-filter that allows AI qualification only when: a Facebook URL is present, `websiteStatus` is not `HAS_WEBSITE`, and the lead has at least one public phone contact. Build the privacy-safe qualification input containing only public business evidence (name, category, public snippets, source URLs) — never user data, internal notes, or internal metadata. Compute SHA-256 `evidenceHash` of that public evidence and signal skip when unchanged since the last qualification.
+- **Verification**: TypeScript compiles; gate rejection, unchanged-hash skip, and privacy payload behavior are verified by the tests added in Task 5.16.
+- **Git Commit**: `Add deterministic qualification pre-filter and privacy-safe evidence builder`
+
+### Task 5.11: Implement AiLeadQualificationService with Pre-Filter, Fallback Chain, and Failure State
 
 - **Target Files**:
   - `packages/core/src/services/ai-qualification.service.ts`
-- **Responsibility**: Implement `AiLeadQualificationService` calling Gemini with strict JSON schema enforcement (`responseSchema`). Require `hasProductShowcase: boolean` with `productEvidenceSnippet` and `hasOnlineOrdering: boolean` with `orderingEvidenceSnippet`. Calculate SHA-256 hash of public evidence into `evidenceHash` to skip unchanged re-qualifications. Zero contact hallucination guardrails.
-- **Verification**: Validate that AI model output conforms to Zod schema before database persistence.
-- **Git Commit**: `Implement Gemini AI lead qualification service with structured JSON validation`
+  - `packages/core/src/services/ai-qualification.service.test.ts`
+- **Responsibility**: Implement `AiLeadQualificationService` orchestrating: deterministic pre-filter (reject → set `Lead.qualificationStatus=FAILED`, no AI call) → evidence-hash unchanged skip → `AiProviderChain` → Zod validation. On success persist `AiQualification` including `providerName`, `modelName`, `evidenceHash`, `rawModelResponse`, and set `Lead.qualificationStatus=QUALIFIED`; then recalculate deterministic score. If all providers fail, set `Lead.qualificationStatus=PENDING`, persist no invented/default AI fields, and throw a retryable error so BullMQ retries later with exponential backoff. If a bad-request 4xx bug stops the chain, log it and set `FAILED` (non-retryable). Zero contact hallucination guardrails.
+- **Verification**: Mocked tests verify success persistence with provider/model, pre-filter FAILED state, all-providers-fail PENDING state with no AI field defaults, bad-request FAILED state, and unchanged-hash skip.
+- **Git Commit**: `Implement AI qualification service with pre-filter and fallback chain`
 
-### Task 5.6: Implement Deterministic Lead Scoring Calculator
+### Task 5.12: Implement Deterministic Lead Scoring Calculator
 
 - **Target Files**:
   - `packages/core/src/services/scoring.service.ts`
   - `packages/core/src/services/scoring.service.test.ts`
-- **Responsibility**: Implement deterministic 0-100 lead score calculator:
+- **Responsibility**: Implement deterministic 0-100 lead score calculator (independent of which AI provider answered):
   - Active Facebook: 20 pts
   - No Website: 30 pts (10 pts if UNKNOWN)
   - Public Phone: 15 pts
@@ -654,23 +775,42 @@ All code and packages reside directly within the root workspace:
 - **Verification**: Test edge cases (missing evidence, unknown website) and assert exact point calculations.
 - **Git Commit**: `Implement deterministic lead scoring calculator with AI evidence validation`
 
-### Task 5.7: Implement On-Demand Lead Re-Qualification API Endpoint
+### Task 5.13: Implement On-Demand Lead Re-Qualification API Endpoint
 
 - **Target Files**:
   - `apps/api/src/controllers/lead-qualify.controller.ts`
   - `apps/api/src/routes/lead.routes.ts`
-- **Responsibility**: Add `POST /api/v1/leads/:id/qualify` route allowing an authenticated user (`MEMBER` or `ADMIN`) to trigger an immediate re-qualification and score recalculation for a lead (synchronous in Phase 5; Phase 6 updates to 202 async).
-- **Verification**: Trigger endpoint on seeded lead and verify score and AI summary are updated.
+- **Responsibility**: Add `POST /api/v1/leads/:id/qualify` route allowing an authenticated user (`MEMBER` or `ADMIN`) to trigger an immediate re-qualification and score recalculation for a lead (synchronous in Phase 5; Phase 6 updates to 202 async). Respect pre-filter/evidence-hash outcomes and surface `qualificationStatus`.
+- **Verification**: Trigger endpoint on seeded lead and verify score and AI summary (including provider/model) are updated.
 - **Git Commit**: `Add on-demand lead re-qualification endpoint and score recalculation`
 
-### Task 5.8: Write Unit Tests for Contact Extraction and Scoring
+### Task 5.14: Display AI Provider and Model on Lead Details Page
+
+- **Target Files**:
+  - `apps/api/src/controllers/lead.controller.ts`
+  - `apps/web/src/components/leads/ai-qualification-card.tsx`
+  - `apps/web/src/app/(dashboard)/leads/[id]/page.tsx`
+- **Responsibility**: Include `providerName`, `modelName`, and `qualificationStatus` from `AiQualification`/`Lead` in the lead detail API response, and render the AI provider and model name on the lead details AI card (show PENDING/FAILED state clearly when no qualification exists yet).
+- **Verification**: Open a lead details page and verify provider name and model name display for a qualified lead and pending/failed state displays correctly otherwise.
+- **Git Commit**: `Show AI provider and model details on lead details page`
+
+### Task 5.15: Write Unit Tests for Contact Extraction and Scoring
 
 - **Target Files**:
   - `packages/core/test/scoring-calculator.test.ts`
   - `packages/core/test/contact-extractor.test.ts`
-- **Responsibility**: Write automated tests verifying phone extraction accuracy and lead scoring matrix calculations.
+- **Responsibility**: Write automated tests verifying phone extraction accuracy and lead scoring matrix calculations (scoring identical regardless of AI provider).
 - **Verification**: Run `pnpm test` and assert all scoring and contact extraction tests pass.
 - **Git Commit**: `Add automated unit tests for contact extraction and scoring calculator`
+
+### Task 5.16: Write Unit Tests for AI Pre-Filter, Provider Chain, and Fallback Behavior
+
+- **Target Files**:
+  - `packages/core/test/ai-provider-chain.test.ts`
+  - `packages/core/test/qualification-pre-filter.test.ts`
+- **Responsibility**: Write mocked-provider tests covering: 429 then fallback success; all providers fail (PENDING state, no invented fields); invalid JSON/schema falls through to next provider; cooldown skips a provider after quota error; missing key skips a provider without error; bad-request 4xx does not fall through and logs a bug; evidence hash unchanged skips AI; privacy payload contains only public business evidence (no notes/user data).
+- **Verification**: Run `pnpm test` and assert all fallback and pre-filter tests pass.
+- **Git Commit**: `Add tests for AI fallback chain, cooldowns, and qualification pre-filter`
 
 ---
 
@@ -701,9 +841,9 @@ All code and packages reside directly within the root workspace:
 
 - **Target Files**:
   - `apps/worker/src/processors/discovery.processor.ts`
-- **Responsibility**: Implement discovery processor executing `DiscoveryIngestionService` from `@dokanmela/core`, advancing `SearchJob.stage` through `DISCOVERING` -> `VERIFYING` -> `EXTRACTING` -> `QUALIFYING` -> `DONE`, and recording progress percentages.
-- **Verification**: Process a test discovery job and verify `SearchJob` stage and progress update in DB.
-- **Git Commit**: `Implement discovery queue processor with progressive stage updates`
+- **Responsibility**: Implement discovery processor executing `DiscoveryOrchestrator` and `DiscoveryIngestionService` from `@dokanmela/core`, advancing `SearchJob.stage` through `DISCOVERING` -> `VERIFYING` -> `EXTRACTING` -> `QUALIFYING` -> `DONE`, and recording progress percentages. When `ProviderQuota` skips an exhausted provider, mark the job `JobStatus.PARTIAL` with a clear message so it can be resumed next day, and continue with remaining providers/runs.
+- **Verification**: Process a test discovery job and verify `SearchJob` stage/progress update in DB; verify quota-exhausted provider produces a `PARTIAL` job that resumes after daily quota reset.
+- **Git Commit**: `Implement discovery queue processor with partial-job handling and progressive stage updates`
 
 ### Task 6.4: Implement Website Verification Queue Processor
 
@@ -718,8 +858,8 @@ All code and packages reside directly within the root workspace:
 - **Target Files**:
   - `apps/worker/src/processors/qualification.processor.ts`
   - `apps/api/src/controllers/lead-qualify.controller.ts`
-- **Responsibility**: Implement qualification processor calling `AiLeadQualificationService` and `ScoringService` from `@dokanmela/core`, persisting AI insights and scores. Update `POST /api/v1/leads/:id/qualify` in `apps/api` to enqueue a BullMQ qualification job and return `202 Accepted` with `{ jobId, status: 'QUEUED' }`.
-- **Verification**: Call qualify API endpoint, assert 202 Accepted is returned, and worker completes the qualification asynchronously.
+- **Responsibility**: Implement qualification processor calling `AiLeadQualificationService` and `ScoringService` from `@dokanmela/core`, persisting AI insights (including `providerName`/`modelName`) and scores. Update `POST /api/v1/leads/:id/qualify` in `apps/api` to enqueue a BullMQ qualification job and return `202 Accepted` with `{ jobId, status: 'QUEUED' }`. If all AI providers fail, keep `Lead.qualificationStatus=PENDING` and throw a retryable error so BullMQ retries the job later with exponential backoff (configure attempts/backoff on the qualification queue); pre-filter rejection sets `FAILED` and completes without retry. Never invent or default AI fields.
+- **Verification**: Call qualify API endpoint, assert 202 Accepted is returned and worker completes qualification asynchronously; with mocked all-provider failure verify job retries with backoff and lead stays `PENDING` without AI fields.
 - **Git Commit**: `Implement asynchronous qualification queue processor and update endpoint to return 202`
 
 ### Task 6.6: Implement Optional Playwright Headless Browser Inspection Processor
@@ -743,8 +883,8 @@ All code and packages reside directly within the root workspace:
 
 - **Target Files**:
   - `apps/api/src/controllers/discovery-retry.controller.ts`
-- **Responsibility**: Implement `POST /api/v1/discovery/jobs/:id/retry` allowing authenticated users (`MEMBER` and `ADMIN`) to retry failed search jobs. Creates a new `JobRun` record and enqueues BullMQ retry job.
-- **Verification**: Retry a failed job and assert stage resets to `QUEUED` and a new job run begins.
+- **Responsibility**: Implement `POST /api/v1/discovery/jobs/:id/retry` allowing authenticated users (`MEMBER` and `ADMIN`) to retry failed search jobs and resume `PARTIAL` jobs (e.g. next day after daily quota reset). Creates a new `JobRun` record and enqueues BullMQ retry job; dedup keeps resumes idempotent.
+- **Verification**: Retry a failed job and assert stage resets to `QUEUED` and a new job run begins; verify a `PARTIAL` job can be resumed after quota reset without duplicate leads.
 - **Git Commit**: `Implement search job retry endpoint with new run instance tracking`
 
 ### Task 6.9: Implement Worker Graceful Shutdown Handlers
@@ -759,7 +899,7 @@ All code and packages reside directly within the root workspace:
 
 - **Target Files**:
   - `apps/worker/test/queue-processors.test.ts`
-- **Responsibility**: Write automated tests simulating end-to-end background job dispatch and stage progression with mock providers.
+- **Responsibility**: Write automated tests simulating end-to-end background job dispatch and stage progression with mock providers, including `PARTIAL` discovery jobs skipped by exhausted `ProviderQuota` (resumable next day) and qualification jobs retrying with exponential backoff while `qualificationStatus` stays `PENDING`.
 - **Verification**: Run `pnpm --filter @dokanmela/worker test` and assert all queue tests pass.
 - **Git Commit**: `Add integration tests for worker queue processors and job stage transitions`
 
@@ -867,8 +1007,9 @@ All code and packages reside directly within the root workspace:
   - Fail-open: If Redis is down, log warning and continue without failing operations.
   - Bypass: Support `?refresh=true` query param.
   - Keys and TTLs: Website check results (`website-check:${normalizedDomain}`, TTL 24h), Analytics overview (`analytics:overview`, TTL 60s).
-  - AI qualification evidence check: Skips re-qualification if SHA-256 evidence hash matches.
-  - Raw Brave/Places results are not cached.
+  - AI qualification evidence check: Skips the AI call if SHA-256 evidence hash matches.
+  - Raw Brave/Places search results are never cached; Google Places non-ID fields are only short-lived cache entries governed by `LeadSource.refreshAfter`.
+  - `ProviderQuota` daily counters/cooldown markers may use Redis with `AppSetting` fallback (operational data, not search content).
 - **Verification**: Run tests asserting cache hits, cache bypass with `?refresh=true`, and fail-open behavior when Redis client mock throws.
 - **Git Commit**: `Implement fail-open Redis caching layer and integrate into analytics and verification`
 
@@ -888,8 +1029,8 @@ All code and packages reside directly within the root workspace:
 - **Target Files**:
   - `README.md`
   - `docs/architecture.md`
-- **Responsibility**: Write comprehensive documentation covering architecture diagrams, quickstart instructions, environment variable definitions, third-party compliance guidelines, and deployment steps.
-- **Verification**: Verify all markdown links and documentation sections render cleanly.
+- **Responsibility**: Write comprehensive documentation covering architecture diagrams, quickstart instructions, environment variable definitions (including AI fallback chain, provider quotas, cooldown/pacing vars), third-party compliance guidelines, and deployment steps. Include: OpenStreetMap attribution text **"© OpenStreetMap contributors"** (matching the UI footer from Task 3.16); Google Places Maps Demo Key prototype-only note with production standard-key/terms-review requirement, verify-mode behavior, and permanent Place ID / short-lived cache refresh policy; Brave transient-results audit reference; and AI provider privacy statement (only public business evidence is sent, never user data or internal notes, and no provider data-sharing/training program is enabled). Document partial discovery resumability and qualification retry behavior.
+- **Verification**: Verify all markdown links and documentation sections render cleanly and all required attribution/compliance statements are present.
 - **Git Commit**: `Write comprehensive system documentation and production deployment guide`
 
 ---

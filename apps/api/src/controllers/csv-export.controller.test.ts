@@ -3,6 +3,7 @@ import request from 'supertest';
 import {
   ContactType,
   LeadStatus,
+  QualificationStatus,
   Role,
   VerificationStatus,
   WebsiteStatus,
@@ -61,6 +62,9 @@ function makeLeadRecord(
     city: 'Dhaka',
     status: LeadStatus.NEW,
     firstDiscoveredByJobId: null,
+    latitude: null,
+    longitude: null,
+    osmId: null,
     facebookUrl: 'https://facebook.com/rongdhonu',
     facebookPageId: null,
     hasActiveFacebook: true,
@@ -68,6 +72,7 @@ function makeLeadRecord(
     normalizedDomain: null,
     websiteStatus: WebsiteStatus.NO_WEBSITE_FOUND,
     websiteCheckedAt: NOW,
+    qualificationStatus: QualificationStatus.PENDING,
     normalizedPhone: '+8801711001122',
     totalScore: 85,
     createdAt: NOW,
@@ -218,7 +223,9 @@ describe('GET /api/v1/leads/export/csv', () => {
     expect(lines[1]).toContain(`'+8801711001122`);
     expect(lines[1]).toContain(`'@admin@rongdhonu.test`);
     expect(lines[1]).not.toContain('bad@invalid.test');
-    expect(lines[1]).toContain(',92,NEW,https://facebook.com/rongdhonu,VERIFIED,');
+    expect(lines[1]).toContain(
+      ',92,NEW,https://facebook.com/rongdhonu,VERIFIED,'
+    );
   });
 
   it('streams multiple cursor batches when results exceed batch size', async () => {

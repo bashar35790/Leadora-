@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import type { Router as ExpressRouter } from 'express';
-import { googleLoginInit, googleLoginCallback, googleAuthExchange } from '../controllers/google-auth.controller.js';
+import {
+  googleLoginInit,
+  googleLoginCallback,
+  googleAuthExchange,
+} from '../controllers/google-auth.controller.js';
 
 export const googleAuthRouter: ExpressRouter = Router();
 

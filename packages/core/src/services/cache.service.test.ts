@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { CacheService, CACHE_KEYS, CACHE_TTL } from './cache.service.js';
 
 interface CacheServiceInternals {
-  client: typeof mockRedis | null;
+  client: unknown;
   connected: boolean;
 }
 
@@ -80,7 +80,9 @@ describe('CacheService', () => {
 
     it('fails silently on Redis error (fail-open)', async () => {
       mockRedis.set.mockRejectedValue(new Error('Redis error'));
-      await expect(cacheService.set('test-key', { foo: 'bar' }, 60)).resolves.toBeUndefined();
+      await expect(
+        cacheService.set('test-key', { foo: 'bar' }, 60)
+      ).resolves.toBeUndefined();
     });
   });
 
@@ -143,7 +145,9 @@ describe('CacheService', () => {
 
   describe('CACHE_KEYS', () => {
     it('generates website check key', () => {
-      expect(CACHE_KEYS.websiteCheck('example.com')).toBe('website-check:example.com');
+      expect(CACHE_KEYS.websiteCheck('example.com')).toBe(
+        'website-check:example.com'
+      );
     });
 
     it('generates analytics overview key', () => {

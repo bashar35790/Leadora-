@@ -13,15 +13,15 @@
 
 The current Brave Search API Terms of Use restrict how Search Results may be used:
 
-| Rule | Practical meaning for this project |
-| --- | --- |
-| No storage beyond transient use | Do not persist raw Brave responses, result titles, snippets, rankings, or result sets in PostgreSQL, Redis, logs, or analytics. |
-| No database of Search Results | A time series of results, a RAG/vector index, or a growing result archive is prohibited on self-serve plans. |
-| No resale or redistribution | Do not expose raw Brave results through an API, export, or dataset. |
-| No model training or benchmarking | Do not use Search Results to create, evaluate, train, fine-tune, or benchmark AI models. |
-| No rate-limit circumvention | Respect documented limits; do not create additional accounts or keys to bypass them. |
-| Attribution | If results are displayed, show conspicuous `POWERED BY BRAVE` attribution with Brave's logo. Display attribution may also be a condition of promotional credit. |
-| Deletion on termination | Delete any stored Search Results when the agreement ends. |
+| Rule                              | Practical meaning for this project                                                                                                                              |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No storage beyond transient use   | Do not persist raw Brave responses, result titles, snippets, rankings, or result sets in PostgreSQL, Redis, logs, or analytics.                                 |
+| No database of Search Results     | A time series of results, a RAG/vector index, or a growing result archive is prohibited on self-serve plans.                                                    |
+| No resale or redistribution       | Do not expose raw Brave results through an API, export, or dataset.                                                                                             |
+| No model training or benchmarking | Do not use Search Results to create, evaluate, train, fine-tune, or benchmark AI models.                                                                        |
+| No rate-limit circumvention       | Respect documented limits; do not create additional accounts or keys to bypass them.                                                                            |
+| Attribution                       | If results are displayed, show conspicuous `POWERED BY BRAVE` attribution with Brave's logo. Display attribution may also be a condition of promotional credit. |
+| Deletion on termination           | Delete any stored Search Results when the agreement ends.                                                                                                       |
 
 Brave's help center states that retaining any and all data received through the Search API is
 prohibited, and that storage rights require a custom/enterprise plan. See
@@ -52,13 +52,13 @@ prohibited, and that storage rights require a custom/enterprise plan. See
 
 ## 3. Data flow and retention
 
-| Stage | Data handled | Allowed to persist? | Retention |
-| --- | --- | --- | --- |
-| Brave API response | Raw JSON (titles, URLs, snippets, rankings) | No | In-memory only for the request lifecycle |
-| Query construction | Category, location, keywords | Query parameters only | Not persisted as a result corpus |
-| Candidate extraction | Facebook page URL, website domain | Yes (as a lead source reference) | Life of the lead record |
-| Page inspection | Business data from the business's own public page | Yes | Per lead retention policy |
-| Logs / metrics | Counts, latency, error codes | Yes | No result content, snippets, or query payloads |
+| Stage                | Data handled                                      | Allowed to persist?              | Retention                                      |
+| -------------------- | ------------------------------------------------- | -------------------------------- | ---------------------------------------------- |
+| Brave API response   | Raw JSON (titles, URLs, snippets, rankings)       | No                               | In-memory only for the request lifecycle       |
+| Query construction   | Category, location, keywords                      | Query parameters only            | Not persisted as a result corpus               |
+| Candidate extraction | Facebook page URL, website domain                 | Yes (as a lead source reference) | Life of the lead record                        |
+| Page inspection      | Business data from the business's own public page | Yes                              | Per lead retention policy                      |
+| Logs / metrics       | Counts, latency, error codes                      | Yes                              | No result content, snippets, or query payloads |
 
 ## 4. Required engineering controls
 

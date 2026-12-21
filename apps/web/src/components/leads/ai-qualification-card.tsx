@@ -1,6 +1,9 @@
 'use client';
 
-import type { AiQualificationDto } from '@dokanmela/shared';
+import {
+  QualificationStatus,
+  type AiQualificationDto,
+} from '@dokanmela/shared';
 import {
   Check,
   CheckCircle2,
@@ -18,10 +21,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface AiQualificationCardProps {
   aiQualification?: AiQualificationDto | null;
+  qualificationStatus?: QualificationStatus | null;
 }
 
 export function AiQualificationCard({
   aiQualification,
+  qualificationStatus,
 }: AiQualificationCardProps) {
   const [copiedPitch, setCopiedPitch] = useState(false);
 
@@ -44,19 +49,39 @@ export function AiQualificationCard({
           <CardTitle>DokanMela AI Qualification &amp; Pitch</CardTitle>
         </div>
         {aiQualification ? (
-          <Badge variant="secondary" className="gap-1">
-            <Languages className="h-3 w-3 text-primary" />
-            {aiQualification.outreachLanguage === 'bn'
-              ? 'Bangla (bn)'
-              : 'English (en)'}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            {aiQualification.providerName || aiQualification.modelName ? (
+              <Badge variant="outline" className="gap-1">
+                <Sparkles className="h-3 w-3 text-primary" />
+                {[aiQualification.providerName, aiQualification.modelName]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Badge>
+            ) : null}
+            <Badge variant="secondary" className="gap-1">
+              <Languages className="h-3 w-3 text-primary" />
+              {aiQualification.outreachLanguage === 'bn'
+                ? 'Bangla (bn)'
+                : 'English (en)'}
+            </Badge>
+          </div>
         ) : null}
       </CardHeader>
 
       <CardContent>
         {!aiQualification ? (
-          <div className="rounded-xl border border-white/[0.06] bg-[#151716]/80 px-4 py-6 text-center text-xs text-muted-foreground">
-            AI qualification has not been executed for this lead yet.
+          <div
+            className={
+              qualificationStatus === QualificationStatus.FAILED
+                ? 'rounded-xl border border-[#522327] bg-[#381a1c]/60 px-4 py-6 text-center text-xs text-[#fca5a5]'
+                : 'rounded-xl border border-white/[0.06] bg-[#151716]/80 px-4 py-6 text-center text-xs text-muted-foreground'
+            }
+          >
+            {qualificationStatus === QualificationStatus.FAILED
+              ? 'AI qualification failed the deterministic pre-filter or the provider rejected the request. No AI fields were generated.'
+              : qualificationStatus === QualificationStatus.QUALIFIED
+                ? 'This lead is marked qualified, but no AI insight is stored yet.'
+                : 'AI qualification is pending (awaiting provider capacity or a scheduled retry). No AI fields have been generated yet.'}
           </div>
         ) : (
           <div className="space-y-5">

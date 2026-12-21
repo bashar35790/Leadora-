@@ -7,6 +7,7 @@ const JOB_STATUS_META: Record<
 > = {
   [JobStatus.PENDING]: { label: 'Queued', variant: 'secondary' },
   [JobStatus.ACTIVE]: { label: 'Running', variant: 'info' },
+  [JobStatus.PARTIAL]: { label: 'Partial', variant: 'warning' },
   [JobStatus.COMPLETED]: { label: 'Completed', variant: 'success' },
   [JobStatus.FAILED]: { label: 'Failed', variant: 'destructive' },
   [JobStatus.CANCELLED]: { label: 'Cancelled', variant: 'warning' },
@@ -33,7 +34,10 @@ export function JobStatusBadge({ status }: { status: JobStatus }) {
 
 export function JobStageBadge({ stage }: { stage: JobStage }) {
   return (
-    <Badge variant="outline" className="font-medium normal-case tracking-normal">
+    <Badge
+      variant="outline"
+      className="font-medium normal-case tracking-normal"
+    >
       {JOB_STAGE_LABELS[stage] ?? stage}
     </Badge>
   );

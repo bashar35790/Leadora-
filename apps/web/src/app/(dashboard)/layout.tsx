@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { Footer } from '@/components/layout/footer';
 import { Header } from '@/components/layout/header';
 import { Sidebar } from '@/components/layout/sidebar';
 import { useAuth } from '@/hooks/use-auth';
@@ -41,6 +42,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <div className="flex min-h-full w-full flex-col space-y-5 rounded-3xl border border-white/[0.06] bg-surface-canvas p-5 lg:p-6">
           <Header onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />
           <main className="flex-1">{children}</main>
+          <Footer />
         </div>
       </div>
     </div>

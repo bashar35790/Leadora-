@@ -10,7 +10,9 @@ describe('buildBraveSearchQuery', () => {
   it('builds the default Facebook expression', () => {
     expect(
       buildBraveSearchQuery({ category: 'Clothing', location: 'Dhaka' })
-    ).toBe(`site:${DEFAULT_SEARCH_SITE} "Clothing" "Dhaka" ${DEFAULT_SEARCH_COUNTRY}`);
+    ).toBe(
+      `site:${DEFAULT_SEARCH_SITE} "Clothing" "Dhaka" ${DEFAULT_SEARCH_COUNTRY}`
+    );
   });
 
   it.each([

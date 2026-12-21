@@ -128,7 +128,8 @@ export async function googleLoginCallback(
 
     res.clearCookie(OAUTH_STATE_COOKIE, getOAuthStateCookieBaseOptions());
 
-    const code = typeof req.query.code === 'string' ? req.query.code : undefined;
+    const code =
+      typeof req.query.code === 'string' ? req.query.code : undefined;
     if (!code) {
       throw new AppError(
         'Authorization code not provided',

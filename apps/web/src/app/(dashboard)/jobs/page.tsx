@@ -70,8 +70,7 @@ export default function JobsPage() {
   });
 
   const jobs = jobsQuery.data?.jobs ?? [];
-  const pagination =
-    jobsQuery.data?.pagination ?? EMPTY_PAGINATION;
+  const pagination = jobsQuery.data?.pagination ?? EMPTY_PAGINATION;
 
   function handleRetry(job: SearchJobDto) {
     retryMutation.mutate(job.id);

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type {
-  AiQualificationLeadContext,
-  AiQualificationResult,
+  QualificationInput,
+  QualificationProviderOutput,
 } from '../src/providers/ai/ai.interface.js';
 import {
   MAX_MOCK_EVIDENCE_LENGTH,
+  MOCK_AI_MODEL_NAME,
   MOCK_AI_PROVIDER_NAME,
   MockAiQualificationProvider,
   createMockAiProvider,
@@ -17,26 +18,37 @@ import {
 
 const BANGLA_RANGE = /[\u0980-\u09FF]/;
 
-const fullLead: AiQualificationLeadContext = {
+const fullInput: QualificationInput = {
   businessName: 'Rongdhonu Boutique',
   category: 'Clothing',
   location: 'Dhanmondi, Dhaka',
   city: 'Dhaka',
-  facebookUrl: 'https://facebook.com/rongdhonuboutique',
-  websiteUrl: 'https://rongdhonu.example',
-  facebookEvidence:
-    'Rongdhonu Boutique now offers a new collection of panjabi, saree and kurti. Message us for wholesale prices.',
-  websiteEvidence:
-    'Our catalogue includes jamdani saree and three-piece sets. Add to cart and enjoy cash on delivery.',
-  contactPhone: '+8801712345678',
-  contactEmail: 'hello@rongdhonu.example',
+  publicSnippets: [
+    {
+      source: 'FACEBOOK',
+      text: 'Rongdhonu Boutique now offers a new collection of panjabi, saree and kurti. Message us for wholesale prices.',
+      sourceUrl: 'https://facebook.com/rongdhonuboutique',
+    },
+    {
+      source: 'WEBSITE',
+      text: 'Our catalogue includes jamdani saree and three-piece sets. Add to cart and enjoy cash on delivery.',
+      sourceUrl: 'https://rongdhonu.example',
+    },
+  ],
+  sourceUrls: [
+    'https://facebook.com/rongdhonuboutique',
+    'https://rongdhonu.example',
+  ],
+  publicPhone: '+8801712345678',
+  publicEmail: 'hello@rongdhonu.example',
+  outreachLanguage: 'en',
 };
 
 function createProvider(): MockAiQualificationProvider {
   return new MockAiQualificationProvider();
 }
 
-function expectQualificationShape(result: AiQualificationResult): void {
+function expectQualificationShape(result: QualificationProviderOutput): void {
   expect(typeof result.businessSummary).toBe('string');
   expect(result.businessSummary.length).toBeGreaterThan(0);
   expect(Array.isArray(result.identifiedProducts)).toBe(true);
@@ -69,20 +81,22 @@ function expectQualificationShape(result: AiQualificationResult): void {
   expect(typeof result.recommendedOutreach).toBe('string');
   expect(result.recommendedOutreach.length).toBeGreaterThan(0);
   expect(['bn', 'en']).toContain(result.outreachLanguage);
+  expect(result.providerName).toBe(MOCK_AI_PROVIDER_NAME);
+  expect(result.modelName).toBe(MOCK_AI_MODEL_NAME);
 }
 
 describe('MockAiQualificationProvider structured output', () => {
   it('exposes the mock provider name and factory', () => {
-    expect(createProvider().name).toBe(MOCK_AI_PROVIDER_NAME);
-    expect(MOCK_AI_PROVIDER_NAME).toBe('MOCK_AI');
+    const provider = createProvider();
+    expect(provider.name).toBe(MOCK_AI_PROVIDER_NAME);
+    expect(provider.providerName).toBe(MOCK_AI_PROVIDER_NAME);
+    expect(provider.modelName).toBe(MOCK_AI_MODEL_NAME);
+    expect(MOCK_AI_PROVIDER_NAME).toBe('mock');
     expect(createMockAiProvider()).toBeInstanceOf(MockAiQualificationProvider);
   });
 
   it('returns a complete qualification result for a rich lead', async () => {
-    const result = await createProvider().qualify({
-      lead: fullLead,
-      outreachLanguage: 'en',
-    });
+    const result = await createProvider().qualify(fullInput);
 
     expectQualificationShape(result);
     expect(result.businessSummary).toContain('Rongdhonu Boutique');
@@ -95,29 +109,32 @@ describe('MockAiQualificationProvider structured output', () => {
     );
 
     expect(result.hasProductShowcase).toBe(true);
-    expect(result.productEvidenceSnippet).toContain('catalogue');
-    expect(result.productEvidenceUrl).toBe(fullLead.websiteUrl);
+    expect(result.productEvidenceSnippet).toContain('collection');
+    expect(result.productEvidenceUrl).toBe(
+      'https://facebook.com/rongdhonuboutique'
+    );
 
     expect(result.hasOnlineOrdering).toBe(true);
     expect(result.orderingEvidenceSnippet).toContain('Add to cart');
-    expect(result.orderingEvidenceUrl).toBe(fullLead.websiteUrl);
+    expect(result.orderingEvidenceUrl).toBe('https://rongdhonu.example');
 
     expect(result.rawModelResponse).toMatchObject({
       mock: true,
       provider: MOCK_AI_PROVIDER_NAME,
+      model: MOCK_AI_MODEL_NAME,
       language: 'en',
       hasProductShowcase: true,
       hasOnlineOrdering: true,
     });
     expect(result.rawModelResponse?.evidenceSources).toEqual([
-      'WEBSITE',
       'FACEBOOK',
+      'WEBSITE',
     ]);
   });
 
   it('produces a Bangla sales pitch and Bangla outreach suggestion', async () => {
     const result = await createProvider().qualify({
-      lead: fullLead,
+      ...fullInput,
       outreachLanguage: 'bn',
     });
 
@@ -132,7 +149,7 @@ describe('MockAiQualificationProvider structured output', () => {
 
   it('produces an English sales pitch and English outreach suggestion', async () => {
     const result = await createProvider().qualify({
-      lead: fullLead,
+      ...fullInput,
       outreachLanguage: 'en',
     });
 
@@ -146,11 +163,11 @@ describe('MockAiQualificationProvider structured output', () => {
   it('is deterministic for identical input', async () => {
     const provider = createProvider();
     const first = await provider.qualify({
-      lead: fullLead,
+      ...fullInput,
       outreachLanguage: 'bn',
     });
     const second = await provider.qualify({
-      lead: fullLead,
+      ...fullInput,
       outreachLanguage: 'bn',
     });
 
@@ -160,7 +177,7 @@ describe('MockAiQualificationProvider structured output', () => {
   it('rejects unsupported outreach languages', async () => {
     await expect(
       createProvider().qualify({
-        lead: fullLead,
+        ...fullInput,
         outreachLanguage: 'fr' as 'en',
       })
     ).rejects.toThrow(/unsupported outreach language/i);
@@ -170,12 +187,19 @@ describe('MockAiQualificationProvider structured output', () => {
 describe('MockAiQualificationProvider evidence detection', () => {
   it('sets showcase and ordering flags to false without matching evidence', async () => {
     const result = await createProvider().qualify({
-      lead: {
-        ...fullLead,
-        websiteEvidence: 'Welcome to our page. We are open every day.',
-        facebookEvidence: 'Thanks for visiting our profile.',
-      },
-      outreachLanguage: 'en',
+      ...fullInput,
+      publicSnippets: [
+        {
+          source: 'WEBSITE',
+          text: 'Welcome to our page. We are open every day.',
+          sourceUrl: 'https://rongdhonu.example',
+        },
+        {
+          source: 'FACEBOOK',
+          text: 'Thanks for visiting our profile.',
+          sourceUrl: 'https://facebook.com/rongdhonuboutique',
+        },
+      ],
     });
 
     expect(result.hasProductShowcase).toBe(false);
@@ -189,29 +213,37 @@ describe('MockAiQualificationProvider evidence detection', () => {
 
   it('attributes ordering evidence to Facebook when that is the only source', async () => {
     const result = await createProvider().qualify({
-      lead: {
-        ...fullLead,
-        websiteEvidence: 'Panjabi and saree catalogue for the Eid season.',
-        facebookEvidence:
-          'Order now through Facebook and enjoy cash on delivery inside Dhaka.',
-      },
-      outreachLanguage: 'en',
+      ...fullInput,
+      publicSnippets: [
+        {
+          source: 'WEBSITE',
+          text: 'Panjabi and saree catalogue for the Eid season.',
+          sourceUrl: 'https://rongdhonu.example',
+        },
+        {
+          source: 'FACEBOOK',
+          text: 'Order now through Facebook and enjoy cash on delivery inside Dhaka.',
+          sourceUrl: 'https://facebook.com/rongdhonuboutique',
+        },
+      ],
     });
 
     expect(result.hasProductShowcase).toBe(true);
-    expect(result.productEvidenceUrl).toBe(fullLead.websiteUrl);
+    expect(result.productEvidenceUrl).toBe('https://rongdhonu.example');
     expect(result.hasOnlineOrdering).toBe(true);
     expect(result.orderingEvidenceSnippet).toContain('Order now');
-    expect(result.orderingEvidenceUrl).toBe(fullLead.facebookUrl);
+    expect(result.orderingEvidenceUrl).toBe(
+      'https://facebook.com/rongdhonuboutique'
+    );
   });
 
   it('returns safe empty evidence when the lead has no public evidence', async () => {
     const result = await createProvider().qualify({
-      lead: {
-        businessName: 'New Shop',
-        category: 'Cosmetics',
-        location: 'Mirpur, Dhaka',
-      },
+      businessName: 'New Shop',
+      category: 'Cosmetics',
+      location: 'Mirpur, Dhaka',
+      publicSnippets: [],
+      sourceUrls: [],
       outreachLanguage: 'bn',
     });
 
@@ -246,11 +278,11 @@ describe('MockAiQualificationProvider evidence detection', () => {
 describe('MockAiQualificationProvider contact guardrails', () => {
   it('never invents a phone number or email when none are supplied', async () => {
     const result = await createProvider().qualify({
-      lead: {
-        businessName: 'Silent Shop',
-        category: 'Shoes',
-        location: 'Uttara, Dhaka',
-      },
+      businessName: 'Silent Shop',
+      category: 'Shoes',
+      location: 'Uttara, Dhaka',
+      publicSnippets: [],
+      sourceUrls: [],
       outreachLanguage: 'en',
     });
 
@@ -261,12 +293,11 @@ describe('MockAiQualificationProvider contact guardrails', () => {
 
   it('falls back to the Facebook page when no phone or email exists', async () => {
     const result = await createProvider().qualify({
-      lead: {
-        businessName: 'Page Only Shop',
-        category: 'Shoes',
-        location: 'Uttara, Dhaka',
-        facebookUrl: 'https://facebook.com/pageonlyshop',
-      },
+      businessName: 'Page Only Shop',
+      category: 'Shoes',
+      location: 'Uttara, Dhaka',
+      publicSnippets: [],
+      sourceUrls: ['https://facebook.com/pageonlyshop'],
       outreachLanguage: 'en',
     });
 
@@ -279,12 +310,12 @@ describe('MockAiQualificationProvider contact guardrails', () => {
 
   it('uses an email when the lead only exposes an email address', async () => {
     const result = await createProvider().qualify({
-      lead: {
-        businessName: 'Mail Order Shop',
-        category: 'Cosmetics',
-        location: 'Banani, Dhaka',
-        contactEmail: 'sales@example.com',
-      },
+      businessName: 'Mail Order Shop',
+      category: 'Cosmetics',
+      location: 'Banani, Dhaka',
+      publicSnippets: [],
+      sourceUrls: [],
+      publicEmail: 'sales@example.com',
       outreachLanguage: 'en',
     });
 

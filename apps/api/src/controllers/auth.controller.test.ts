@@ -38,12 +38,14 @@ vi.mock('../services/google-auth.service.js', () => ({
   exchangeCodeForTokens: mocks.exchangeCodeForTokens,
   fetchGoogleUserInfo: mocks.fetchGoogleUserInfo,
   generateAuthUrl: mocks.generateAuthUrl,
-  findOrCreateUserFromGoogle: vi.fn(async (info: { email: string; name: string }) => ({
-    id: 'google-user-1',
-    email: info.email.toLowerCase(),
-    name: info.name,
-    role: Role.MEMBER,
-  })),
+  findOrCreateUserFromGoogle: vi.fn(
+    async (info: { email: string; name: string }) => ({
+      id: 'google-user-1',
+      email: info.email.toLowerCase(),
+      name: info.name,
+      role: Role.MEMBER,
+    })
+  ),
 }));
 
 import { createApp } from '../server.js';

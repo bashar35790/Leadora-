@@ -30,9 +30,7 @@ export interface ResolvedAddress {
   family: number;
 }
 
-export type HostnameResolver = (
-  hostname: string
-) => Promise<ResolvedAddress[]>;
+export type HostnameResolver = (hostname: string) => Promise<ResolvedAddress[]>;
 
 export interface SsrfGuardOptions {
   resolver?: HostnameResolver;
@@ -99,9 +97,7 @@ function parseIpv4(address: string): number[] | null {
   );
 
   if (
-    octets.some(
-      octet => !Number.isInteger(octet) || octet < 0 || octet > 255
-    )
+    octets.some(octet => !Number.isInteger(octet) || octet < 0 || octet > 255)
   ) {
     return null;
   }
@@ -133,9 +129,7 @@ function ipv4InRange(
   const mask =
     prefixLength === 0 ? 0 : (0xffffffff << (32 - prefixLength)) >>> 0;
 
-  return (
-    (ipv4ToInt(octets) & mask) === (ipv4ToInt(networkOctets) & mask)
-  );
+  return (ipv4ToInt(octets) & mask) === (ipv4ToInt(networkOctets) & mask);
 }
 
 function isBlockedIpv4(octets: number[]): boolean {
@@ -186,7 +180,10 @@ function parseIpv6(address: string): number[] | null {
       : value.split(':');
   const tail =
     doubleColon >= 0
-      ? value.slice(doubleColon + 2).split(':').filter(Boolean)
+      ? value
+          .slice(doubleColon + 2)
+          .split(':')
+          .filter(Boolean)
       : [];
 
   if (doubleColon < 0 && head.length !== 8) {
@@ -297,9 +294,7 @@ function isBlockedHostname(hostname: string): boolean {
     return true;
   }
 
-  return BLOCKED_HOSTNAME_SUFFIXES.some(suffix =>
-    hostname.endsWith(suffix)
-  );
+  return BLOCKED_HOSTNAME_SUFFIXES.some(suffix => hostname.endsWith(suffix));
 }
 
 /**
@@ -324,9 +319,7 @@ export function isBlockedIpAddress(address: string): boolean {
   return true;
 }
 
-async function defaultResolver(
-  hostname: string
-): Promise<ResolvedAddress[]> {
+async function defaultResolver(hostname: string): Promise<ResolvedAddress[]> {
   return dns.lookup(hostname, { all: true, verbatim: true });
 }
 

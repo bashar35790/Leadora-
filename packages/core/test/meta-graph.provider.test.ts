@@ -90,9 +90,7 @@ describe('MetaGraphProvider', () => {
 
     expect(provider.isConfigured()).toBe(false);
 
-    const result = await provider.getPageInfo(
-      'https://facebook.com/aarongbd'
-    );
+    const result = await provider.getPageInfo('https://facebook.com/aarongbd');
 
     expect(result).toMatchObject({
       provider: META_GRAPH_PROVIDER_NAME,

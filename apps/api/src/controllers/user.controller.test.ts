@@ -23,7 +23,8 @@ const create = vi.mocked(prisma.user.create);
 function authCookie(role: Role): string {
   const token = signAuthToken({
     id: role === Role.ADMIN ? 'admin-1' : 'member-1',
-    email: role === Role.ADMIN ? 'admin@dokanmela.local' : 'member@dokanmela.local',
+    email:
+      role === Role.ADMIN ? 'admin@dokanmela.local' : 'member@dokanmela.local',
     name: role === Role.ADMIN ? 'Admin' : 'Member',
     role,
   });

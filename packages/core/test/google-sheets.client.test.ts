@@ -17,7 +17,9 @@ const TEST_PEM_RAW =
 const TEST_PEM_NORMALIZED =
   '-----BEGIN PRIVATE KEY-----\nSYNTHETIC_TEST_KEY_PAYLOAD\n-----END PRIVATE KEY-----';
 
-function makeServiceAccountJson(overrides: Record<string, unknown> = {}): string {
+function makeServiceAccountJson(
+  overrides: Record<string, unknown> = {}
+): string {
   return JSON.stringify({
     type: 'service_account',
     project_id: 'dokanmela-test-project',
@@ -65,7 +67,10 @@ describe('Google Sheets credential resolution and validation', () => {
       '',
       '   ',
       secretPayload,
-      JSON.stringify({ client_email: 'not-an-email', private_key: TEST_PEM_NORMALIZED }),
+      JSON.stringify({
+        client_email: 'not-an-email',
+        private_key: TEST_PEM_NORMALIZED,
+      }),
       JSON.stringify({ client_email: TEST_EMAIL, private_key: 'not-a-pem' }),
       JSON.stringify({ project_id: 'only-project' }),
     ]) {

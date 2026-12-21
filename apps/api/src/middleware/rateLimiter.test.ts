@@ -18,7 +18,10 @@ function createTestApp(): Express {
 
     res.status(401).json({
       success: false,
-      error: { message: 'Invalid email or password', code: 'INVALID_CREDENTIALS' },
+      error: {
+        message: 'Invalid email or password',
+        code: 'INVALID_CREDENTIALS',
+      },
     });
   });
 
@@ -35,7 +38,11 @@ describe('loginRateLimiter middleware', () => {
   it('allows 5 failed attempts and blocks the 6th with 429', async () => {
     const app = createTestApp();
 
-    for (let attempt = 1; attempt <= LOGIN_RATE_LIMIT_MAX_ATTEMPTS; attempt += 1) {
+    for (
+      let attempt = 1;
+      attempt <= LOGIN_RATE_LIMIT_MAX_ATTEMPTS;
+      attempt += 1
+    ) {
       const res = await failedLogin(app);
       expect(res.status).toBe(401);
     }

@@ -61,7 +61,8 @@ export function UserTable({
             <CardTitle>Workspace Accounts</CardTitle>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
               {users.length} {users.length === 1 ? 'user' : 'users'} ·{' '}
-              {adminCount} {adminCount === 1 ? 'administrator' : 'administrators'}
+              {adminCount}{' '}
+              {adminCount === 1 ? 'administrator' : 'administrators'}
             </p>
           </div>
         </div>
@@ -132,9 +133,7 @@ export function UserTable({
                     </TableCell>
                     <TableCell>
                       <Badge variant={isAdmin ? 'default' : 'secondary'}>
-                        {isAdmin ? (
-                          <ShieldCheck className="h-3 w-3" />
-                        ) : null}
+                        {isAdmin ? <ShieldCheck className="h-3 w-3" /> : null}
                         {isAdmin ? 'Administrator' : 'Member'}
                       </Badge>
                     </TableCell>

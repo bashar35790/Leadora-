@@ -239,10 +239,20 @@ describe('provider environment helpers', () => {
     expect(environment).toEqual({
       useMockProviders: true,
       geminiApiKey: 'gemini',
+      geminiModel: null,
       braveSearchApiKey: 'brave',
       googlePlacesApiKey: 'places',
       googleSheetsClientEmail: 'svc@example.com',
       googleSheetsPrivateKey: 'key',
+      xaiApiKey: null,
+      xaiModel: null,
+      xaiBaseUrl: null,
+      openAiCompatName: null,
+      openAiCompatBaseUrl: null,
+      openAiCompatApiKey: null,
+      openAiCompatModel: null,
+      aiProviderOrder: null,
+      osmOverpassUrl: null,
     });
   });
 

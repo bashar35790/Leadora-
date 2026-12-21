@@ -18,10 +18,7 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 export type SafeHttpMethod = 'GET' | 'HEAD';
 
 export type SafeHttpOutcome =
-  | 'OK'
-  | 'TIMEOUT'
-  | 'NETWORK_ERROR'
-  | 'TOO_MANY_REDIRECTS';
+  'OK' | 'TIMEOUT' | 'NETWORK_ERROR' | 'TOO_MANY_REDIRECTS';
 
 export interface SafeHttpRedirectHop {
   from: string;
@@ -127,9 +124,7 @@ function buildResult(
     SafeHttpProbeResult,
     'ok' | 'redirects' | 'timedOut' | 'durationMs' | 'error'
   > &
-    Partial<
-      Pick<SafeHttpProbeResult, 'timedOut' | 'durationMs' | 'error'>
-    >
+    Partial<Pick<SafeHttpProbeResult, 'timedOut' | 'durationMs' | 'error'>>
 ): SafeHttpProbeResult {
   const { timedOut, durationMs, error, ...rest } = input;
   const status = rest.status;
@@ -169,10 +164,7 @@ export class SafeHttpService {
   constructor(options: SafeHttpServiceOptions = {}) {
     this.guard = options.guard ?? new SsrfGuard();
     this.fetchImpl = options.fetchImpl ?? fetch;
-    this.timeoutMs = clampPositive(
-      options.timeoutMs,
-      SAFE_HTTP_TIMEOUT_MS
-    );
+    this.timeoutMs = clampPositive(options.timeoutMs, SAFE_HTTP_TIMEOUT_MS);
     this.maxRedirects = clampRedirects(
       options.maxRedirects,
       SAFE_HTTP_MAX_REDIRECTS
@@ -188,7 +180,8 @@ export class SafeHttpService {
     input: string | URL,
     options: SafeHttpProbeOptions = {}
   ): Promise<SafeHttpProbeResult> {
-    const requestedUrl = input instanceof URL ? input.toString() : String(input);
+    const requestedUrl =
+      input instanceof URL ? input.toString() : String(input);
     const method = options.method ?? 'GET';
     const timeoutMs = clampPositive(options.timeoutMs, this.timeoutMs);
     const maxRedirects = clampRedirects(
@@ -388,8 +381,7 @@ export class SafeHttpService {
       }
 
       return buildResult({
-        requestedUrl:
-          context.redirectChain[0]?.from ?? current.url.toString(),
+        requestedUrl: context.redirectChain[0]?.from ?? current.url.toString(),
         finalUrl: current.url.toString(),
         method: options.method,
         outcome: 'OK',

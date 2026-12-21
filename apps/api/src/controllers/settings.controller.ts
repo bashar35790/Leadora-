@@ -154,6 +154,17 @@ export async function getSettingsStatus(
 
     const providers = {
       gemini: providerStatus(Boolean(env.GEMINI_API_KEY)),
+      grok: providerStatus(
+        Boolean(env.XAI_API_KEY && env.XAI_MODEL && env.XAI_BASE_URL)
+      ),
+      openAiCompat: providerStatus(
+        Boolean(
+          env.OPENAI_COMPAT_NAME &&
+          env.OPENAI_COMPAT_BASE_URL &&
+          env.OPENAI_COMPAT_API_KEY &&
+          env.OPENAI_COMPAT_MODEL
+        )
+      ),
       braveSearch: providerStatus(Boolean(env.BRAVE_SEARCH_API_KEY)),
       googlePlaces: providerStatus(Boolean(env.GOOGLE_PLACES_API_KEY)),
       googleSheets: providerStatus(

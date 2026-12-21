@@ -5,10 +5,7 @@ import {
   SAFE_HTTP_TIMEOUT_MS,
   SafeHttpService,
 } from '../src/services/safe-http.service.js';
-import {
-  SsrfGuard,
-  type HostnameResolver,
-} from '../src/utils/ssrf-guard.js';
+import { SsrfGuard, type HostnameResolver } from '../src/utils/ssrf-guard.js';
 
 function asFetch(fn: ReturnType<typeof vi.fn>): typeof fetch {
   return fn as unknown as typeof fetch;
@@ -46,9 +43,7 @@ describe('SafeHttpService defaults', () => {
 
 describe('SafeHttpService.probe', () => {
   it('returns a timeout result when a request does not complete', async () => {
-    const fetchImpl = vi.fn(
-      () => new Promise<Response>(() => undefined)
-    );
+    const fetchImpl = vi.fn(() => new Promise<Response>(() => undefined));
     const service = createService(fetchImpl, { timeoutMs: 10 });
 
     const result = await service.probe('https://example.com/');
@@ -223,9 +218,7 @@ describe('SafeHttpService.probe', () => {
   });
 
   it('does not read a body for HEAD requests', async () => {
-    const fetchImpl = vi.fn(
-      async () => new Response(null, { status: 200 })
-    );
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 200 }));
     const service = createService(fetchImpl);
 
     const result = await service.probe('https://example.com/', {
@@ -240,9 +233,7 @@ describe('SafeHttpService.probe', () => {
   });
 
   it('sends the default user agent and allowlisted request headers', async () => {
-    const fetchImpl = vi.fn(
-      async () => new Response('ok', { status: 200 })
-    );
+    const fetchImpl = vi.fn(async () => new Response('ok', { status: 200 }));
     const service = createService(fetchImpl);
 
     await service.probe('https://example.com/', {

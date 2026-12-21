@@ -108,9 +108,7 @@ function dedupeIds(values: readonly unknown[]): string[] {
  */
 export function auditLog(options: AuditLogOptions): RequestHandler {
   return (req, res, next) => {
-    const originalEnd = res.end.bind(res) as (
-      ...args: unknown[]
-    ) => Response;
+    const originalEnd = res.end.bind(res) as (...args: unknown[]) => Response;
     let finalized = false;
 
     const auditedEnd = ((...args: unknown[]) => {
@@ -301,7 +299,9 @@ function normalizeIpAddress(value: string | null | undefined): string | null {
     return null;
   }
 
-  return trimmed.startsWith('::ffff:') ? trimmed.slice('::ffff:'.length) : trimmed;
+  return trimmed.startsWith('::ffff:')
+    ? trimmed.slice('::ffff:'.length)
+    : trimmed;
 }
 
 function warnAuditFailure(error: unknown): void {

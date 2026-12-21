@@ -5,7 +5,12 @@ import {
   VerificationStatus,
   WebsiteStatus,
 } from '@dokanmela/shared';
-import { cacheService, CACHE_KEYS, CACHE_TTL, type CachedAnalyticsOverview } from '@dokanmela/core';
+import {
+  cacheService,
+  CACHE_KEYS,
+  CACHE_TTL,
+  type CachedAnalyticsOverview,
+} from '@dokanmela/core';
 
 const SCORE_BUCKETS = [
   { bucket: '0-24', min: 0, max: 24 },
@@ -52,9 +57,7 @@ async function computeAnalyticsOverview(): Promise<CachedAnalyticsOverview> {
       category: group.category,
       count: group._count._all,
     }))
-    .sort(
-      (a, b) => b.count - a.count || a.category.localeCompare(b.category)
-    );
+    .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
 
   return {
     totalLeads,
@@ -91,14 +94,18 @@ export async function getAnalyticsOverview(
             verifiedPhones: cached.verifiedPhoneCount,
             highPotentialLeads: cached.highPotentialCount,
             highPotentialThreshold: HIGH_POTENTIAL_SCORE,
-            scoreDistribution: Object.entries(cached.scoreDistribution).map(([bucket, count]) => ({
-              bucket,
-              count,
-            })),
-            categoryBreakdown: Object.entries(cached.categoryBreakdown).map(([category, count]) => ({
-              category,
-              count,
-            })),
+            scoreDistribution: Object.entries(cached.scoreDistribution).map(
+              ([bucket, count]) => ({
+                bucket,
+                count,
+              })
+            ),
+            categoryBreakdown: Object.entries(cached.categoryBreakdown).map(
+              ([category, count]) => ({
+                category,
+                count,
+              })
+            ),
           },
         });
         return;
@@ -116,14 +123,18 @@ export async function getAnalyticsOverview(
         verifiedPhones: overview.verifiedPhoneCount,
         highPotentialLeads: overview.highPotentialCount,
         highPotentialThreshold: HIGH_POTENTIAL_SCORE,
-        scoreDistribution: Object.entries(overview.scoreDistribution).map(([bucket, count]) => ({
-          bucket,
-          count,
-        })),
-        categoryBreakdown: Object.entries(overview.categoryBreakdown).map(([category, count]) => ({
-          category,
-          count,
-        })),
+        scoreDistribution: Object.entries(overview.scoreDistribution).map(
+          ([bucket, count]) => ({
+            bucket,
+            count,
+          })
+        ),
+        categoryBreakdown: Object.entries(overview.categoryBreakdown).map(
+          ([category, count]) => ({
+            category,
+            count,
+          })
+        ),
       },
     });
   } catch (error) {

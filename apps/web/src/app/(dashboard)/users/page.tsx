@@ -26,9 +26,7 @@ export default function UsersPage() {
   });
 
   if (isAuthLoading) {
-    return (
-      <div className="h-96 animate-pulse rounded-2xl bg-surface-card" />
-    );
+    return <div className="h-96 animate-pulse rounded-2xl bg-surface-card" />;
   }
 
   if (!isAdmin) {

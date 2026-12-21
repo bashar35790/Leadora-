@@ -44,7 +44,9 @@ interface JobsTableProps {
   onPageChange: (page: number) => void;
 }
 
-function toDate(value: SearchJobDto['createdAt'] | null | undefined): Date | null {
+function toDate(
+  value: SearchJobDto['createdAt'] | null | undefined
+): Date | null {
   if (!value) {
     return null;
   }
@@ -173,7 +175,9 @@ export function JobsTable({
             ) : (
               jobs.map(job => {
                 const isRetrying = retryingJobId === job.id;
-                const canRetry = job.status === JobStatus.FAILED;
+                const canRetry =
+                  job.status === JobStatus.FAILED ||
+                  job.status === JobStatus.PARTIAL;
 
                 return (
                   <TableRow key={job.id}>

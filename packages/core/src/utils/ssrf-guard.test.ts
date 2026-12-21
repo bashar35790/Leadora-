@@ -100,9 +100,9 @@ describe('SsrfGuard', () => {
   it('rejects an IPv6 loopback literal', async () => {
     const guard = new SsrfGuard();
 
-    await expect(guard.assertSafeUrl('http://[::1]:8080/')).rejects.toMatchObject(
-      { name: 'SsrfError', reason: 'BLOCKED_ADDRESS' }
-    );
+    await expect(
+      guard.assertSafeUrl('http://[::1]:8080/')
+    ).rejects.toMatchObject({ name: 'SsrfError', reason: 'BLOCKED_ADDRESS' });
   });
 
   it('resolves hostnames and rejects when any address is private', async () => {
@@ -129,10 +129,7 @@ describe('SsrfGuard', () => {
     const result = await guard.assertSafeUrl('http://www.example.com/page');
 
     expect(result.hostname).toBe('www.example.com');
-    expect(result.addresses).toEqual([
-      '93.184.216.34',
-      '2606:4700:4700::1111',
-    ]);
+    expect(result.addresses).toEqual(['93.184.216.34', '2606:4700:4700::1111']);
     expect(result.url.pathname).toBe('/page');
   });
 
