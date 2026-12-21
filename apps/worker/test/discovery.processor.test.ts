@@ -244,6 +244,13 @@ describe('DiscoveryProcessor', () => {
         }),
       })
     );
+    expect(client.lead.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          createdById: 'user-1',
+        }),
+      })
+    );
   });
 
   it('marks SearchJob and JobRun as FAILED while preserving the stage where failure occurred', async () => {

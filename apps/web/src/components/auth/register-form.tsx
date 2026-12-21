@@ -59,6 +59,7 @@ export function RegisterForm() {
         { redirectOnUnauthorized: false }
       );
 
+      queryClient.clear();
       queryClient.setQueryData(AUTH_QUERY_KEY, response.user);
       toast.success(
         `Welcome, ${response.user.name}! Your account has been created.`

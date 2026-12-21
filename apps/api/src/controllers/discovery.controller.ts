@@ -181,10 +181,16 @@ export async function getDiscoverySearchJob(
   next: NextFunction
 ): Promise<void> {
   try {
+    const userId = req.user?.id;
+    if (!userId) {
+      next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+      return;
+    }
+
     const { id } = searchJobIdParamSchema.parse(req.params);
 
-    const job = await prisma.searchJob.findUnique({
-      where: { id },
+    const job = await prisma.searchJob.findFirst({
+      where: { id, createdById: userId },
       include: {
         jobRuns: { orderBy: { createdAt: 'desc' } },
         createdBy: {
@@ -219,8 +225,15 @@ export async function listDiscoverySearchJobs(
   next: NextFunction
 ): Promise<void> {
   try {
+    const userId = req.user?.id;
+    if (!userId) {
+      next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+      return;
+    }
+
     const query = searchJobQuerySchema.parse(req.query);
     const where = {
+      createdById: userId,
       ...(query.status ? { status: query.status } : {}),
       ...(query.stage ? { stage: query.stage } : {}),
     };

@@ -20,6 +20,7 @@ import {
 
 export interface DiscoveryIngestionInput {
   searchJobId: string;
+  createdById?: string | null;
   provider: string;
   businesses: readonly DiscoveredBusiness[];
   /** Explicit TTL override for providers that retain derived fields. */
@@ -84,6 +85,7 @@ export class DiscoveryIngestionService {
     input: DiscoveryIngestionInput
   ): Promise<DiscoveryIngestionSummary> {
     const searchJobId = clean(input.searchJobId);
+    const createdById = clean(input.createdById);
     const provider = clean(input.provider);
 
     if (!searchJobId) {
@@ -102,6 +104,7 @@ export class DiscoveryIngestionService {
       results.push(
         await this.ingestBusiness(
           searchJobId,
+          createdById,
           provider,
           business,
           now,
@@ -125,6 +128,7 @@ export class DiscoveryIngestionService {
 
   private async ingestBusiness(
     searchJobId: string,
+    createdById: string | null,
     provider: string,
     business: DiscoveredBusiness,
     now: Date,
@@ -132,6 +136,7 @@ export class DiscoveryIngestionService {
   ): Promise<IngestedDiscoveryLead> {
     const candidate = this.toDedupCandidate(
       searchJobId,
+      createdById,
       provider,
       business,
       refreshAfter
@@ -165,6 +170,7 @@ export class DiscoveryIngestionService {
 
   private toDedupCandidate(
     searchJobId: string,
+    createdById: string | null,
     provider: string,
     business: DiscoveredBusiness,
     refreshAfter: Date | null | undefined
@@ -193,6 +199,7 @@ export class DiscoveryIngestionService {
       websiteUrl: clean(business.websiteUrl),
       normalizedDomain: clean(business.websiteUrl),
       normalizedPhone: clean(business.phone),
+      createdById,
       firstDiscoveredByJobId: searchJobId,
       source: {
         provider,

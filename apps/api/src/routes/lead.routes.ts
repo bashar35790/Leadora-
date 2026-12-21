@@ -7,7 +7,12 @@ import {
   AUDIT_ENTITY_TYPES,
   auditLog,
 } from '../middleware/audit-logger.js';
-import { getLead, listLeads } from '../controllers/lead.controller.js';
+import {
+  deleteAllLeads,
+  deleteLead,
+  getLead,
+  listLeads,
+} from '../controllers/lead.controller.js';
 import { qualifyLead } from '../controllers/lead-qualify.controller.js';
 import {
   bulkUpdateLeadStatus,
@@ -24,6 +29,14 @@ export const leadRouter: ExpressRouter = Router();
 leadRouter.use(requireAuth);
 
 leadRouter.get('/', listLeads);
+leadRouter.delete(
+  '/',
+  auditLog({
+    action: AUDIT_ACTIONS.LEAD_DELETED,
+    entityType: AUDIT_ENTITY_TYPES.LEAD,
+  }),
+  deleteAllLeads
+);
 leadRouter.patch(
   '/bulk',
   auditLog({
@@ -54,5 +67,13 @@ leadRouter.patch(
     entityType: AUDIT_ENTITY_TYPES.LEAD,
   }),
   updateLeadStatus
+);
+leadRouter.delete(
+  '/:id',
+  auditLog({
+    action: AUDIT_ACTIONS.LEAD_DELETED,
+    entityType: AUDIT_ENTITY_TYPES.LEAD,
+  }),
+  deleteLead
 );
 leadRouter.get('/:id', getLead);

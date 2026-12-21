@@ -46,6 +46,7 @@ export interface DedupCandidate {
   websiteUrl?: string | null;
   normalizedDomain?: string | null;
   normalizedPhone?: string | null;
+  createdById?: string | null;
   firstDiscoveredByJobId?: string | null;
   source?: DedupSourceCandidate | null;
 }
@@ -123,6 +124,11 @@ function normalizeFacebookUrl(value: string | null | undefined): string | null {
 function cleanOsmId(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
+}
+
+function cleanUserId(value: string | null | undefined): string | null {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 function hasCoordinates(value: {
@@ -238,8 +244,13 @@ export class DedupService {
       return null;
     }
 
+    const createdById = cleanUserId(candidate.createdById);
     const source = await this.client.leadSource.findFirst({
-      where: { provider: 'GOOGLE_PLACES', externalId },
+      where: {
+        provider: 'GOOGLE_PLACES',
+        externalId,
+        lead: { createdById },
+      },
       include: { lead: true },
     });
 
@@ -259,9 +270,14 @@ export class DedupService {
       return null;
     }
 
-    const lead = await this.client.lead.findUnique({
-      where: { osmId },
-    });
+    const createdById = cleanUserId(candidate.createdById);
+    const lead = createdById
+      ? await this.client.lead.findUnique({
+          where: { createdById_osmId: { createdById, osmId } },
+        })
+      : await this.client.lead.findFirst({
+          where: { createdById: null, osmId },
+        });
 
     return lead ? { lead, matchedBy: 'OSM_ID' } : null;
   }
@@ -275,9 +291,14 @@ export class DedupService {
       return null;
     }
 
-    const lead = await this.client.lead.findUnique({
-      where: { facebookUrl },
-    });
+    const createdById = cleanUserId(candidate.createdById);
+    const lead = createdById
+      ? await this.client.lead.findUnique({
+          where: { createdById_facebookUrl: { createdById, facebookUrl } },
+        })
+      : await this.client.lead.findFirst({
+          where: { createdById: null, facebookUrl },
+        });
 
     return lead ? { lead, matchedBy: 'FACEBOOK_URL' } : null;
   }
@@ -293,9 +314,16 @@ export class DedupService {
       return null;
     }
 
-    const lead = await this.client.lead.findUnique({
-      where: { normalizedDomain },
-    });
+    const createdById = cleanUserId(candidate.createdById);
+    const lead = createdById
+      ? await this.client.lead.findUnique({
+          where: {
+            createdById_normalizedDomain: { createdById, normalizedDomain },
+          },
+        })
+      : await this.client.lead.findFirst({
+          where: { createdById: null, normalizedDomain },
+        });
 
     return lead ? { lead, matchedBy: 'DOMAIN' } : null;
   }
@@ -309,9 +337,16 @@ export class DedupService {
       return null;
     }
 
-    const lead = await this.client.lead.findUnique({
-      where: { normalizedPhone },
-    });
+    const createdById = cleanUserId(candidate.createdById);
+    const lead = createdById
+      ? await this.client.lead.findUnique({
+          where: {
+            createdById_normalizedPhone: { createdById, normalizedPhone },
+          },
+        })
+      : await this.client.lead.findFirst({
+          where: { createdById: null, normalizedPhone },
+        });
 
     return lead ? { lead, matchedBy: 'PHONE' } : null;
   }
@@ -326,8 +361,9 @@ export class DedupService {
       return null;
     }
 
+    const createdById = cleanUserId(candidate.createdById);
     const candidates = await this.client.lead.findMany({
-      where: { city: { equals: city, mode: 'insensitive' } },
+      where: { createdById, city: { equals: city, mode: 'insensitive' } },
       take: 50,
     });
 
@@ -374,7 +410,9 @@ export class DedupService {
     return best ? { lead: best.lead, matchedBy: 'FUZZY_NAME_CITY' } : null;
   }
 
-  private buildCreateData(candidate: DedupCandidate): Prisma.LeadCreateInput {
+  private buildCreateData(
+    candidate: DedupCandidate
+  ): Prisma.LeadUncheckedCreateInput {
     return {
       businessName: candidate.businessName.trim(),
       normalizedName: normalizeBusinessName(candidate.businessName),
@@ -402,6 +440,7 @@ export class DedupService {
         candidate.normalizedDomain ?? candidate.websiteUrl
       ),
       normalizedPhone: normalizeBdPhone(candidate.normalizedPhone),
+      createdById: cleanUserId(candidate.createdById),
       firstDiscoveredByJobId: candidate.firstDiscoveredByJobId ?? null,
     };
   }

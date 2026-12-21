@@ -85,6 +85,7 @@ model User {
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   searchJobs   SearchJob[]
+  leads        Lead[]
   exportLogs   ExportHistory[]
   notes        LeadNote[]
   activityLogs ActivityLog[]
@@ -161,25 +162,27 @@ model Lead {
   address               String?
   city                  String?
   status                LeadStatus         @default(NEW)
+  createdById           String?
+  createdBy             User?              @relation(fields: [createdById], references: [id], onDelete: Cascade)
   firstDiscoveredByJobId String?           // ID of the job that first discovered this lead
   latitude              Float?             // From OSM (lat) or public business coordinates
   longitude             Float?             // From OSM (lon) or public business coordinates
-  osmId                 String?            @unique // OpenStreetMap element ID (e.g. node/123456789)
+  osmId                 String?            // OpenStreetMap element ID (e.g. node/123456789)
   qualificationStatus   QualificationStatus @default(PENDING) // Awaiting AI or retry / qualified / terminal failure
   
   // Facebook Discovery (Canonical format e.g. https://facebook.com/<slug-or-id>)
-  facebookUrl           String?            @unique
+  facebookUrl           String?
   facebookPageId        String?
   hasActiveFacebook     Boolean            @default(false)
   
   // Website Discovery & Status
   websiteUrl            String?
-  normalizedDomain      String?            @unique // e.g. brandname.com (naked domain or subdomain)
+  normalizedDomain      String?            // e.g. brandname.com (naked domain or subdomain)
   websiteStatus         WebsiteStatus      @default(UNKNOWN)
   websiteCheckedAt      DateTime?
   
   // Contact Normalization (E.164 BD format)
-  normalizedPhone       String?            @unique // e.g. +88017XXXXXXXX
+  normalizedPhone       String?            // e.g. +88017XXXXXXXX
   
   // Aggregated Score
   totalScore            Int                @default(0) // 0 to 100
@@ -196,6 +199,13 @@ model Lead {
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
 
+  @@unique([createdById, osmId])
+  @@unique([createdById, facebookUrl])
+  @@unique([createdById, normalizedDomain])
+  @@unique([createdById, normalizedPhone])
+  @@index([createdById])
+  @@index([createdById, totalScore(sort: Desc)])
+  @@index([createdById, status])
   @@index([normalizedName, city])
   @@index([totalScore(sort: Desc)])
   @@index([status])

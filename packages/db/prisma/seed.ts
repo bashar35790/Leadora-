@@ -306,6 +306,7 @@ export async function runSeed(): Promise<void> {
     // Upsert Lead by unique normalizedPhone or canonical facebookUrl
     const existing = await prisma.lead.findFirst({
       where: {
+        createdById: adminUser.id,
         OR: [
           { facebookUrl: item.facebookUrl },
           ...(normPhone ? [{ normalizedPhone: normPhone }] : []),
@@ -318,6 +319,7 @@ export async function runSeed(): Promise<void> {
     if (!existing) {
       const created = await prisma.lead.create({
         data: {
+          createdById: adminUser.id,
           businessName: item.businessName,
           normalizedName: normName,
           category: item.category,

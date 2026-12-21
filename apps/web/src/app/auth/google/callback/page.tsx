@@ -64,6 +64,7 @@ function GoogleCallbackContent() {
           return;
         }
 
+        queryClient.clear();
         queryClient.setQueryData(AUTH_QUERY_KEY, response.user);
         const nextTarget = resolveSafeRedirect(
           sessionStorage.getItem(OAUTH_NEXT_STORAGE_KEY)

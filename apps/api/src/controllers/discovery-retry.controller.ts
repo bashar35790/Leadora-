@@ -70,10 +70,16 @@ export async function retryDiscoverySearchJob(
   next: NextFunction
 ): Promise<void> {
   try {
+    const userId = req.user?.id;
+    if (!userId) {
+      next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+      return;
+    }
+
     const { id } = searchJobIdParamSchema.parse(req.params);
 
-    const existingJob = await prisma.searchJob.findUnique({
-      where: { id },
+    const existingJob = await prisma.searchJob.findFirst({
+      where: { id, createdById: userId },
       include: {
         jobRuns: {
           select: { id: true, bullmqJobId: true },

@@ -9,6 +9,7 @@ import {
 function createMockClient() {
   const lead = {
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),
   };
@@ -26,6 +27,7 @@ function createMockClient() {
 function makeLead(overrides: Partial<Lead> = {}): Lead {
   return {
     id: 'lead-1',
+    createdById: 'user-1',
     businessName: 'Aarong Boutique',
     normalizedName: 'aarong boutique',
     category: 'Clothing',
@@ -53,6 +55,7 @@ function makeCandidate(
   overrides: Partial<DedupCandidate> = {}
 ): DedupCandidate {
   return {
+    createdById: 'user-1',
     businessName: 'Aarong Boutique',
     category: 'Clothing',
     location: 'Dhanmondi, Dhaka',
@@ -68,6 +71,7 @@ describe('DedupService', () => {
   beforeEach(() => {
     mock = createMockClient();
     mock.lead.findUnique.mockResolvedValue(null);
+    mock.lead.findFirst.mockResolvedValue(null);
     mock.lead.findMany.mockResolvedValue([]);
     mock.leadSource.findFirst.mockResolvedValue(null);
     service = new DedupService(mock.client);
@@ -90,10 +94,15 @@ describe('DedupService', () => {
     expect(result.matchedBy).toBe('GOOGLE_PLACE_ID');
     expect(result.lead.id).toBe('place-lead');
     expect(mock.leadSource.findFirst).toHaveBeenCalledWith({
-      where: { provider: 'GOOGLE_PLACES', externalId: 'place-123' },
+      where: {
+        provider: 'GOOGLE_PLACES',
+        externalId: 'place-123',
+        lead: { createdById: 'user-1' },
+      },
       include: { lead: true },
     });
     expect(mock.lead.findUnique).not.toHaveBeenCalled();
+    expect(mock.lead.findFirst).not.toHaveBeenCalled();
     expect(mock.lead.findMany).not.toHaveBeenCalled();
   });
 
@@ -104,7 +113,7 @@ describe('DedupService', () => {
     });
     mock.lead.findUnique.mockImplementation(
       async (args: { where: Record<string, unknown> }) =>
-        'facebookUrl' in args.where ? existing : null
+        'createdById_facebookUrl' in args.where ? existing : null
     );
 
     const result = await service.findOrCreateLead(
@@ -114,7 +123,12 @@ describe('DedupService', () => {
     expect(result.isNew).toBe(false);
     expect(result.matchedBy).toBe('FACEBOOK_URL');
     expect(mock.lead.findUnique).toHaveBeenCalledWith({
-      where: { facebookUrl: 'https://facebook.com/aarongbd' },
+      where: {
+        createdById_facebookUrl: {
+          createdById: 'user-1',
+          facebookUrl: 'https://facebook.com/aarongbd',
+        },
+      },
     });
     expect(mock.lead.findMany).not.toHaveBeenCalled();
   });
@@ -126,7 +140,7 @@ describe('DedupService', () => {
     });
     mock.lead.findUnique.mockImplementation(
       async (args: { where: Record<string, unknown> }) =>
-        'normalizedDomain' in args.where ? existing : null
+        'createdById_normalizedDomain' in args.where ? existing : null
     );
 
     const result = await service.findOrCreateLead(
@@ -136,7 +150,12 @@ describe('DedupService', () => {
     expect(result.matchedBy).toBe('DOMAIN');
     expect(result.lead.id).toBe('domain-lead');
     expect(mock.lead.findUnique).toHaveBeenCalledWith({
-      where: { normalizedDomain: 'aarong.com' },
+      where: {
+        createdById_normalizedDomain: {
+          createdById: 'user-1',
+          normalizedDomain: 'aarong.com',
+        },
+      },
     });
   });
 
@@ -147,7 +166,7 @@ describe('DedupService', () => {
     });
     mock.lead.findUnique.mockImplementation(
       async (args: { where: Record<string, unknown> }) =>
-        'normalizedPhone' in args.where ? existing : null
+        'createdById_normalizedPhone' in args.where ? existing : null
     );
 
     const result = await service.findOrCreateLead(
@@ -157,11 +176,16 @@ describe('DedupService', () => {
     expect(result.matchedBy).toBe('PHONE');
     expect(result.lead.id).toBe('phone-lead');
     expect(mock.lead.findUnique).toHaveBeenCalledWith({
-      where: { normalizedPhone: '+8801712345678' },
+      where: {
+        createdById_normalizedPhone: {
+          createdById: 'user-1',
+          normalizedPhone: '+8801712345678',
+        },
+      },
     });
   });
 
-  it('matches by fuzzy business name within the same city', async () => {
+  it('matches by fuzzy business name within the same city and user', async () => {
     const existing = makeLead({
       id: 'fuzzy-lead',
       businessName: 'Aarong Boutique & Crafts',
@@ -179,7 +203,10 @@ describe('DedupService', () => {
     expect(result.matchedBy).toBe('FUZZY_NAME_CITY');
     expect(result.lead.id).toBe('fuzzy-lead');
     expect(mock.lead.findMany).toHaveBeenCalledWith({
-      where: { city: { equals: 'Dhaka', mode: 'insensitive' } },
+      where: {
+        createdById: 'user-1',
+        city: { equals: 'Dhaka', mode: 'insensitive' },
+      },
       take: 50,
     });
     expect(FUZZY_MATCH_THRESHOLD).toBe(0.88);
@@ -200,11 +227,12 @@ describe('DedupService', () => {
     expect(mock.lead.create).toHaveBeenCalledTimes(1);
   });
 
-  it('creates a lead with normalized name, phone, domain, and Facebook flag', async () => {
+  it('creates a lead with createdById, normalized name, phone, domain, and Facebook flag', async () => {
     mock.lead.create.mockResolvedValue(makeLead({ id: 'new-lead' }));
 
     const result = await service.findOrCreateLead(
       makeCandidate({
+        createdById: 'user-42',
         businessName: 'Aarong Boutique & Crafts',
         facebookUrl: 'https://facebook.com/aarongbd',
         websiteUrl: 'https://www.aarong.com/',
@@ -215,6 +243,7 @@ describe('DedupService', () => {
     expect(result.isNew).toBe(true);
     expect(mock.lead.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
+        createdById: 'user-42',
         businessName: 'Aarong Boutique & Crafts',
         normalizedName: 'aarong boutique crafts',
         facebookUrl: 'https://facebook.com/aarongbd',
@@ -222,6 +251,82 @@ describe('DedupService', () => {
         normalizedDomain: 'aarong.com',
         normalizedPhone: '+8801712345678',
       }),
+    });
+  });
+
+  it('isolates deduplication across different users for identical business identifiers', async () => {
+    const user1Lead = makeLead({
+      id: 'lead-user-1',
+      createdById: 'user-1',
+      facebookUrl: 'https://facebook.com/aarongbd',
+      normalizedDomain: 'aarong.com',
+      normalizedPhone: '+8801712345678',
+    });
+    const user2Lead = makeLead({
+      id: 'lead-user-2',
+      createdById: 'user-2',
+      facebookUrl: 'https://facebook.com/aarongbd',
+      normalizedDomain: 'aarong.com',
+      normalizedPhone: '+8801712345678',
+    });
+
+    mock.lead.findUnique.mockImplementation(
+      async (args: { where: Record<string, Record<string, unknown>> }) => {
+        if (args.where.createdById_facebookUrl?.createdById === 'user-1') {
+          return user1Lead;
+        }
+        return null;
+      }
+    );
+    mock.lead.create.mockResolvedValue(user2Lead);
+
+    const candidate = {
+      businessName: 'Aarong Boutique',
+      facebookUrl: 'https://facebook.com/aarongbd',
+      websiteUrl: 'https://www.aarong.com',
+      normalizedPhone: '+8801712345678',
+    };
+
+    const user1Result = await service.findOrCreateLead(
+      makeCandidate({ createdById: 'user-1', ...candidate })
+    );
+    const user2Result = await service.findOrCreateLead(
+      makeCandidate({ createdById: 'user-2', ...candidate })
+    );
+
+    expect(user1Result.isNew).toBe(false);
+    expect(user1Result.lead.id).toBe('lead-user-1');
+    expect(user2Result.isNew).toBe(true);
+    expect(user2Result.lead.id).toBe('lead-user-2');
+    expect(mock.lead.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        createdById: 'user-2',
+      }),
+    });
+  });
+
+  it('uses findFirst scoped to createdById=null when candidate has no owner', async () => {
+    const unownedLead = makeLead({
+      id: 'unowned-lead',
+      createdById: null,
+      facebookUrl: 'https://facebook.com/unowned',
+    });
+    mock.lead.findFirst.mockResolvedValue(unownedLead);
+
+    const result = await service.findOrCreateLead(
+      makeCandidate({
+        createdById: null,
+        facebookUrl: 'https://facebook.com/unowned',
+      })
+    );
+
+    expect(result.isNew).toBe(false);
+    expect(result.matchedBy).toBe('FACEBOOK_URL');
+    expect(mock.lead.findFirst).toHaveBeenCalledWith({
+      where: {
+        createdById: null,
+        facebookUrl: 'https://facebook.com/unowned',
+      },
     });
   });
 
@@ -235,7 +340,7 @@ describe('DedupService', () => {
     );
     mock.lead.findUnique.mockImplementation(
       async (args: { where: Record<string, unknown> }) =>
-        'facebookUrl' in args.where ? existing : null
+        'createdById_facebookUrl' in args.where ? existing : null
     );
 
     const result = await service.createLead(

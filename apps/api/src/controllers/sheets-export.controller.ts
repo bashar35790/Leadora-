@@ -112,14 +112,14 @@ export async function exportLeadsToSheets(
 
     if (requestedIds.length > 0) {
       const found = await prisma.lead.findMany({
-        where: { id: { in: requestedIds } },
+        where: { id: { in: requestedIds }, createdById },
         select: { id: true },
       });
       const foundIds = new Set(found.map(lead => lead.id));
       leadIds = requestedIds.filter(id => foundIds.has(id));
     } else {
       const found = await prisma.lead.findMany({
-        where: buildLeadWhere(input),
+        where: buildLeadWhere({ ...input, createdById }),
         select: { id: true },
         orderBy: [{ totalScore: 'desc' }, { id: 'asc' }],
         take: MAX_FILTERED_EXPORT_LEADS,

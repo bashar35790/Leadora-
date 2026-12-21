@@ -56,6 +56,7 @@ export function LoginForm() {
         { redirectOnUnauthorized: false }
       );
 
+      queryClient.clear();
       queryClient.setQueryData(AUTH_QUERY_KEY, response.user);
       toast.success(`Welcome back, ${response.user.name}`);
 

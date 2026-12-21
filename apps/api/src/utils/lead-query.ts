@@ -30,6 +30,7 @@ export function normalizeBooleanQuery(
 }
 
 export interface LeadFilterInput {
+  createdById: string;
   search?: string;
   category?: string;
   city?: string;
@@ -41,7 +42,9 @@ export interface LeadFilterInput {
 }
 
 export function buildLeadWhere(input: LeadFilterInput): Prisma.LeadWhereInput {
-  const conditions: Prisma.LeadWhereInput[] = [];
+  const conditions: Prisma.LeadWhereInput[] = [
+    { createdById: input.createdById },
+  ];
 
   if (input.leadIds && input.leadIds.length > 0) {
     conditions.push({ id: { in: input.leadIds } });

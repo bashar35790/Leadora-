@@ -42,6 +42,7 @@ vi.mock('@dokanmela/db', () => ({
   prisma: {
     searchJob: {
       create: mocks.createSearchJob,
+      findFirst: mocks.findSearchJob,
       findUnique: mocks.findSearchJob,
       findMany: mocks.findSearchJobs,
       count: mocks.countSearchJobs,
@@ -273,7 +274,7 @@ describe('Discovery search job API', () => {
 
       expect(mocks.findSearchJob).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: SEARCH_JOB_ID },
+          where: { id: SEARCH_JOB_ID, createdById: 'admin-1' },
           include: expect.objectContaining({
             jobRuns: { orderBy: { createdAt: 'desc' } },
           }),
@@ -332,7 +333,7 @@ describe('Discovery search job API', () => {
       expect(res.status).toBe(200);
       expect(mocks.findSearchJobs).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { status: 'FAILED' },
+          where: { createdById: 'member-1', status: 'FAILED' },
           skip: 5,
           take: 5,
         })

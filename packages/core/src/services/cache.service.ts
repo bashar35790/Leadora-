@@ -192,8 +192,9 @@ export const CACHE_KEYS = {
   websiteCheck: (normalizedDomain: string) =>
     `website-check:${normalizedDomain}`,
 
-  /** Analytics overview: `analytics:overview` (60s TTL) */
-  analyticsOverview: () => 'analytics:overview',
+  /** Analytics overview: per-user key `analytics:overview:${userId}` (60s TTL) */
+  analyticsOverview: (userId?: string) =>
+    userId ? `analytics:overview:${userId}` : 'analytics:overview',
 
   /** AI qualification evidence hash: `ai-qual:${leadId}` (no TTL, manual invalidation) */
   aiQualification: (leadId: string) => `ai-qual:${leadId}`,

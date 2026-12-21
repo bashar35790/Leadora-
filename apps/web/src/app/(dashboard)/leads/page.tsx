@@ -1,9 +1,10 @@
 'use client';
 
 import type { LeadDto } from '@dokanmela/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { BulkActionBar } from '@/components/leads/bulk-action-bar';
 import {
   DEFAULT_LEAD_FILTERS,
@@ -17,6 +18,8 @@ import {
   type SortDirection,
 } from '@/components/leads/leads-table';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useAuth } from '@/hooks/use-auth';
 import { apiClient, isApiError } from '@/lib/api-client';
 
 interface LeadsApiResponse {
@@ -34,6 +37,8 @@ const EMPTY_PAGINATION: LeadsPaginationMeta = {
 };
 
 export default function LeadsPage() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [filters, setFilters] =
     useState<LeadFiltersState>(DEFAULT_LEAD_FILTERS);
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -44,6 +49,8 @@ export default function LeadsPage() {
   const [selectedLeadsMap, setSelectedLeadsMap] = useState<
     Record<string, LeadDto>
   >({});
+  const [leadToDelete, setLeadToDelete] = useState<LeadDto | null>(null);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
 
   const selectedIds = Object.keys(selectedLeadsMap);
   const selectedLeads = Object.values(selectedLeadsMap);
@@ -69,11 +76,58 @@ export default function LeadsPage() {
   };
 
   const leadsQuery = useQuery<LeadsApiResponse>({
-    queryKey: ['leads', queryParams],
+    queryKey: ['leads', user?.id ?? null, queryParams],
     queryFn: () =>
       apiClient.get<LeadsApiResponse>('/leads', {
         query: queryParams,
       }),
+  });
+
+  const deleteLeadMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiClient.delete<{ deletedCount: number; leadId: string }>(
+        `/leads/${id}`
+      ),
+    onSuccess: async (_result, deletedId) => {
+      setSelectedLeadsMap(prev => {
+        if (!(deletedId in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[deletedId];
+        return next;
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['leads'] }),
+        queryClient.invalidateQueries({ queryKey: ['analytics', 'overview'] }),
+      ]);
+      toast.success('Lead deleted');
+      setLeadToDelete(null);
+    },
+    onError: error => {
+      toast.error(isApiError(error) ? error.message : 'Failed to delete lead.');
+    },
+  });
+
+  const deleteAllLeadsMutation = useMutation({
+    mutationFn: () => apiClient.delete<{ deletedCount: number }>('/leads'),
+    onSuccess: async result => {
+      setSelectedLeadsMap({});
+      setPage(1);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['leads'] }),
+        queryClient.invalidateQueries({ queryKey: ['analytics', 'overview'] }),
+      ]);
+      toast.success(
+        `Deleted ${result.deletedCount} lead${result.deletedCount === 1 ? '' : 's'}`
+      );
+      setConfirmDeleteAll(false);
+    },
+    onError: error => {
+      toast.error(
+        isApiError(error) ? error.message : 'Failed to delete leads.'
+      );
+    },
   });
 
   const leads = leadsQuery.data?.leads ?? [];
@@ -189,12 +243,43 @@ export default function LeadsPage() {
           setLimit(nextLimit);
           setPage(1);
         }}
+        onDeleteLead={lead => setLeadToDelete(lead)}
+        onDeleteAllLeads={() => setConfirmDeleteAll(true)}
+        isDeletingAll={deleteAllLeadsMutation.isPending}
       />
 
       <BulkActionBar
         selectedLeads={selectedLeads}
         selectedIds={selectedIds}
         onClearSelection={() => setSelectedLeadsMap({})}
+      />
+
+      <ConfirmDialog
+        open={Boolean(leadToDelete)}
+        title="Delete lead?"
+        description={
+          leadToDelete
+            ? `This will permanently remove "${leadToDelete.businessName}" along with its contacts, notes, scores, and AI qualification history. This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete Lead"
+        isLoading={deleteLeadMutation.isPending}
+        onCancel={() => setLeadToDelete(null)}
+        onConfirm={() => {
+          if (leadToDelete) {
+            deleteLeadMutation.mutate(leadToDelete.id);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteAll}
+        title="Delete all your leads?"
+        description={`This will permanently delete all ${pagination.total.toLocaleString()} lead${pagination.total === 1 ? '' : 's'} belonging to your account, including contacts, notes, and AI qualifications. This action cannot be undone.`}
+        confirmLabel="Delete All Leads"
+        isLoading={deleteAllLeadsMutation.isPending}
+        onCancel={() => setConfirmDeleteAll(false)}
+        onConfirm={() => deleteAllLeadsMutation.mutate()}
       />
     </div>
   );

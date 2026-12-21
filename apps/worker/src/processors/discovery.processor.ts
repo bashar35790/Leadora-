@@ -1,5 +1,6 @@
 import {
   AiLeadQualificationService,
+  CACHE_KEYS,
   ContactExtractorService,
   ContactVerificationService,
   DiscoveryIngestionService,
@@ -7,6 +8,7 @@ import {
   ProviderQuota,
   ScoringService,
   WebsiteCheckerService,
+  cacheService,
   canonicalizeFacebookUrl,
   createConfiguredDiscoveryProviders,
   createConfiguredPlacesVerifier,
@@ -251,6 +253,7 @@ export class DiscoveryProcessor {
 
       const orchestration = await this.orchestrator.run({
         searchJobId,
+        createdById: searchJob.createdById,
         category: searchJob.category,
         location: searchJob.location,
         keywords: searchJob.keywords,
@@ -366,6 +369,12 @@ export class DiscoveryProcessor {
         bullmqJobId,
         now: completedAt,
       });
+
+      if (typeof cacheService?.del === 'function') {
+        await cacheService
+          .del(CACHE_KEYS.analyticsOverview(searchJob.createdById))
+          .catch(() => undefined);
+      }
 
       return {
         searchJobId,

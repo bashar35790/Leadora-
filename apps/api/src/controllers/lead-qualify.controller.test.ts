@@ -14,6 +14,7 @@ vi.mock('../queues/index.js', () => ({
 vi.mock('@dokanmela/db', () => ({
   prisma: {
     lead: {
+      findFirst: mocks.findLead,
       findUnique: mocks.findLead,
     },
   },

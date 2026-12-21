@@ -40,6 +40,14 @@ export const bulkUpdateLeadStatusSchema = z.object({
   }),
 });
 
+export const bulkDeleteLeadsSchema = z.object({
+  leadIds: z
+    .array(z.string().uuid('Each lead ID must be a valid UUID'))
+    .min(1, 'At least one lead ID must be provided')
+    .max(500, 'Cannot delete more than 500 leads at once')
+    .optional(),
+});
+
 export const createLeadNoteSchema = z.object({
   text: z
     .string({ required_error: 'Note text is required' })
@@ -76,6 +84,7 @@ export type UpdateLeadStatusInput = z.infer<typeof updateLeadStatusSchema>;
 export type BulkUpdateLeadStatusInput = z.infer<
   typeof bulkUpdateLeadStatusSchema
 >;
+export type BulkDeleteLeadsInput = z.infer<typeof bulkDeleteLeadsSchema>;
 export type CreateLeadNoteInput = z.infer<typeof createLeadNoteSchema>;
 export type SheetsExportRequestInput = z.infer<
   typeof sheetsExportRequestSchema

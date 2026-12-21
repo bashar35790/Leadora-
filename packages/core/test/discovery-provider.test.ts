@@ -53,20 +53,64 @@ function createInMemoryPrisma(): {
   const nextId = (prefix: string): string => `${prefix}-${++state.sequence}`;
 
   const findLead = (where: Record<string, unknown>): Lead | null => {
+    const ownerFilter = 'createdById' in where ? where.createdById : undefined;
+    const matchesOwner = (lead: Lead) =>
+      ownerFilter === undefined || (lead.createdById ?? null) === ownerFilter;
+
     if (typeof where.id === 'string') {
       return state.leads.find(lead => lead.id === where.id) ?? null;
     }
 
+    const fbCompound = where.createdById_facebookUrl as
+      { createdById: string; facebookUrl: string } | undefined;
+    if (fbCompound) {
+      return (
+        state.leads.find(
+          lead =>
+            lead.createdById === fbCompound.createdById &&
+            lead.facebookUrl === fbCompound.facebookUrl
+        ) ?? null
+      );
+    }
+
     if (typeof where.facebookUrl === 'string') {
       return (
-        state.leads.find(lead => lead.facebookUrl === where.facebookUrl) ?? null
+        state.leads.find(
+          lead => matchesOwner(lead) && lead.facebookUrl === where.facebookUrl
+        ) ?? null
+      );
+    }
+
+    const domainCompound = where.createdById_normalizedDomain as
+      { createdById: string; normalizedDomain: string } | undefined;
+    if (domainCompound) {
+      return (
+        state.leads.find(
+          lead =>
+            lead.createdById === domainCompound.createdById &&
+            lead.normalizedDomain === domainCompound.normalizedDomain
+        ) ?? null
       );
     }
 
     if (typeof where.normalizedDomain === 'string') {
       return (
         state.leads.find(
-          lead => lead.normalizedDomain === where.normalizedDomain
+          lead =>
+            matchesOwner(lead) &&
+            lead.normalizedDomain === where.normalizedDomain
+        ) ?? null
+      );
+    }
+
+    const phoneCompound = where.createdById_normalizedPhone as
+      { createdById: string; normalizedPhone: string } | undefined;
+    if (phoneCompound) {
+      return (
+        state.leads.find(
+          lead =>
+            lead.createdById === phoneCompound.createdById &&
+            lead.normalizedPhone === phoneCompound.normalizedPhone
         ) ?? null
       );
     }
@@ -74,7 +118,28 @@ function createInMemoryPrisma(): {
     if (typeof where.normalizedPhone === 'string') {
       return (
         state.leads.find(
-          lead => lead.normalizedPhone === where.normalizedPhone
+          lead =>
+            matchesOwner(lead) && lead.normalizedPhone === where.normalizedPhone
+        ) ?? null
+      );
+    }
+
+    const osmCompound = where.createdById_osmId as
+      { createdById: string; osmId: string } | undefined;
+    if (osmCompound) {
+      return (
+        state.leads.find(
+          lead =>
+            lead.createdById === osmCompound.createdById &&
+            lead.osmId === osmCompound.osmId
+        ) ?? null
+      );
+    }
+
+    if (typeof where.osmId === 'string') {
+      return (
+        state.leads.find(
+          lead => matchesOwner(lead) && lead.osmId === where.osmId
         ) ?? null
       );
     }
@@ -92,11 +157,26 @@ function createInMemoryPrisma(): {
       }
     }
 
+    if (where.lead && typeof where.lead === 'object') {
+      const leadWhere = where.lead as { createdById?: string | null };
+      if ('createdById' in leadWhere) {
+        const linkedLead = state.leads.find(
+          candidate => candidate.id === source.leadId
+        );
+        if ((linkedLead?.createdById ?? null) !== leadWhere.createdById) {
+          return false;
+        }
+      }
+    }
+
     return true;
   };
 
   const lead = {
     findUnique: vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
+      findLead(where)
+    ),
+    findFirst: vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
       findLead(where)
     ),
     findMany: vi.fn(
@@ -105,24 +185,36 @@ function createInMemoryPrisma(): {
         take,
       }: {
         where?: {
+          createdById?: string | null;
           city?: { equals?: string };
         };
         take?: number;
       }) => {
         const city = where?.city?.equals?.toLowerCase();
-        const matches = city
-          ? state.leads.filter(
-              candidate => candidate.city?.toLowerCase() === city
-            )
-          : [...state.leads];
+        const matches = state.leads.filter(candidate => {
+          if (
+            where &&
+            'createdById' in where &&
+            (candidate.createdById ?? null) !== where.createdById
+          ) {
+            return false;
+          }
+          if (city && candidate.city?.toLowerCase() !== city) {
+            return false;
+          }
+          return true;
+        });
         return matches.slice(0, take ?? matches.length);
       }
     ),
     create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      const ownerId = (data.createdById as string | null | undefined) ?? null;
       if (
         typeof data.facebookUrl === 'string' &&
         state.leads.some(
-          candidate => candidate.facebookUrl === data.facebookUrl
+          candidate =>
+            (candidate.createdById ?? null) === ownerId &&
+            candidate.facebookUrl === data.facebookUrl
         )
       ) {
         throw uniqueConstraintError('facebookUrl');
@@ -131,7 +223,9 @@ function createInMemoryPrisma(): {
       if (
         typeof data.normalizedDomain === 'string' &&
         state.leads.some(
-          candidate => candidate.normalizedDomain === data.normalizedDomain
+          candidate =>
+            (candidate.createdById ?? null) === ownerId &&
+            candidate.normalizedDomain === data.normalizedDomain
         )
       ) {
         throw uniqueConstraintError('normalizedDomain');
@@ -140,7 +234,9 @@ function createInMemoryPrisma(): {
       if (
         typeof data.normalizedPhone === 'string' &&
         state.leads.some(
-          candidate => candidate.normalizedPhone === data.normalizedPhone
+          candidate =>
+            (candidate.createdById ?? null) === ownerId &&
+            candidate.normalizedPhone === data.normalizedPhone
         )
       ) {
         throw uniqueConstraintError('normalizedPhone');
@@ -148,6 +244,7 @@ function createInMemoryPrisma(): {
 
       const record = {
         id: nextId('lead'),
+        createdById: null,
         status: 'NEW',
         facebookUrl: null,
         facebookPageId: null,

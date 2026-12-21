@@ -143,6 +143,7 @@ export interface LeadDto {
   address?: string | null;
   city?: string | null;
   status: LeadStatus;
+  createdById?: string | null;
   firstDiscoveredByJobId?: string | null;
   latitude?: number | null;
   longitude?: number | null;

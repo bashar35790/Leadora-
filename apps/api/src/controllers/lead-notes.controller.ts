@@ -15,9 +15,9 @@ const noteUserSelect = {
   email: true,
 } as const;
 
-async function leadExists(id: string): Promise<boolean> {
-  const lead = await prisma.lead.findUnique({
-    where: { id },
+async function leadExists(id: string, userId: string): Promise<boolean> {
+  const lead = await prisma.lead.findFirst({
+    where: { id, createdById: userId },
     select: { id: true },
   });
 
@@ -30,9 +30,15 @@ export async function listLeadNotes(
   next: NextFunction
 ): Promise<void> {
   try {
+    const userId = req.user?.id;
+    if (!userId) {
+      next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+      return;
+    }
+
     const { id } = leadIdParamSchema.parse(req.params);
 
-    if (!(await leadExists(id))) {
+    if (!(await leadExists(id, userId))) {
       next(new AppError('Lead not found', 404, 'LEAD_NOT_FOUND'));
       return;
     }
@@ -66,7 +72,7 @@ export async function createLeadNote(
       return;
     }
 
-    if (!(await leadExists(id))) {
+    if (!(await leadExists(id, req.user.id))) {
       next(new AppError('Lead not found', 404, 'LEAD_NOT_FOUND'));
       return;
     }

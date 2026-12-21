@@ -102,10 +102,15 @@ export class ExportProcessor {
 
     await context.reportProgress?.(25);
 
+    const ownerId = history.createdById ?? payload.requestedBy?.trim() ?? null;
+
     const fetchedLeads =
       orderedIds.length > 0
         ? await this.client.lead.findMany({
-            where: { id: { in: orderedIds } },
+            where: {
+              id: { in: orderedIds },
+              ...(ownerId ? { createdById: ownerId } : {}),
+            },
             include: {
               contacts: { orderBy: { extractedAt: 'desc' } },
               sources: { orderBy: { collectedAt: 'desc' } },

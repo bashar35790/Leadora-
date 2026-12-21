@@ -123,6 +123,15 @@ describe('ExportProcessor', () => {
       mock: true,
     });
 
+    expect(client.lead.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: { in: [LEAD_ID_2, LEAD_ID_1] },
+          createdById: 'member-1',
+        },
+      })
+    );
+
     expect(
       exportHistoryService.executeTrackedSheetsExport
     ).toHaveBeenCalledWith(

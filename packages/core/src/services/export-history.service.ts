@@ -25,6 +25,7 @@ export interface FilterDuplicateLeadsInput<
   sheetName?: string;
   skipDuplicates?: boolean;
   scope?: DuplicateExportScope;
+  createdById?: string | null;
 }
 
 export interface FilterDuplicateLeadsResult<
@@ -137,6 +138,7 @@ export class ExportHistoryService {
     spreadsheetId: string;
     sheetName?: string;
     scope?: DuplicateExportScope;
+    createdById?: string | null;
   }): Promise<string[]> {
     const spreadsheetId = requireNonEmpty(
       input.spreadsheetId,
@@ -144,6 +146,7 @@ export class ExportHistoryService {
     );
     const sheetName = normalizeSheetName(input.sheetName);
     const scope = input.scope ?? 'sheet';
+    const createdById = input.createdById?.trim() || undefined;
     const uniqueLeadIds = dedupeStrings(input.leadIds);
 
     if (uniqueLeadIds.length === 0) {
@@ -152,10 +155,23 @@ export class ExportHistoryService {
 
     const scopeWhere =
       scope === 'global'
-        ? {}
+        ? createdById
+          ? { exportHistory: { createdById } }
+          : {}
         : scope === 'spreadsheet'
-          ? { exportHistory: { spreadsheetId } }
-          : { exportHistory: { spreadsheetId, sheetName } };
+          ? {
+              exportHistory: {
+                spreadsheetId,
+                ...(createdById ? { createdById } : {}),
+              },
+            }
+          : {
+              exportHistory: {
+                spreadsheetId,
+                sheetName,
+                ...(createdById ? { createdById } : {}),
+              },
+            };
 
     const items = await this.client.exportLeadItem.findMany({
       where: {
@@ -210,6 +226,7 @@ export class ExportHistoryService {
       spreadsheetId,
       sheetName,
       scope: input.scope,
+      createdById: input.createdById,
     });
     const previouslyExportedSet = new Set(previouslyExportedIds);
 
@@ -335,6 +352,7 @@ export class ExportHistoryService {
       sheetName,
       skipDuplicates: input.skipDuplicates,
       scope: input.scope,
+      createdById,
     });
 
     if (filtered.leadsToExport.length === 0) {
@@ -388,14 +406,22 @@ export class ExportHistoryService {
   async listExportHistory(
     options: {
       spreadsheetId?: string;
+      createdById?: string;
       take?: number;
     } = {}
   ): Promise<ExportHistoryWithItems[]> {
     const spreadsheetId = options.spreadsheetId?.trim();
+    const createdById = options.createdById?.trim();
     const take = options.take ?? 50;
 
     return this.client.exportHistory.findMany({
-      where: spreadsheetId ? { spreadsheetId } : undefined,
+      where:
+        spreadsheetId || createdById
+          ? {
+              ...(spreadsheetId ? { spreadsheetId } : {}),
+              ...(createdById ? { createdById } : {}),
+            }
+          : undefined,
       orderBy: { createdAt: 'desc' },
       take,
       include: { exportedLeads: true },

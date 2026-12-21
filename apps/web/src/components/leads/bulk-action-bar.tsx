@@ -6,10 +6,18 @@ import {
   type LeadDto,
 } from '@dokanmela/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Download, FileSpreadsheet, Loader2, X } from 'lucide-react';
+import {
+  Check,
+  Download,
+  FileSpreadsheet,
+  Loader2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { apiClient, isApiError } from '@/lib/api-client';
 import { downloadLeadsCsv } from '@/lib/csv-export';
 
@@ -44,6 +52,7 @@ export function BulkActionBar({
   const [targetStatus, setTargetStatus] = useState<LeadStatus>(
     LeadStatus.REVIEWED
   );
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const bulkStatusMutation = useMutation({
     mutationFn: (payload: BulkUpdateLeadStatusInput) =>
@@ -93,7 +102,35 @@ export function BulkActionBar({
     },
   });
 
-  const isBusy = bulkStatusMutation.isPending || sheetsExportMutation.isPending;
+  const bulkDeleteMutation = useMutation({
+    mutationFn: (payload: { leadIds: string[] }) =>
+      apiClient.delete<{ deletedCount: number }, { leadIds: string[] }>(
+        '/leads',
+        { body: payload }
+      ),
+    onSuccess: async result => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['leads'] }),
+        queryClient.invalidateQueries({ queryKey: ['analytics', 'overview'] }),
+      ]);
+      toast.success(
+        `Deleted ${result.deletedCount} lead${result.deletedCount === 1 ? '' : 's'}`
+      );
+      setConfirmDeleteOpen(false);
+      onClearSelection();
+    },
+    onError: error => {
+      const message = isApiError(error)
+        ? error.message
+        : 'Failed to delete selected leads.';
+      toast.error(message);
+    },
+  });
+
+  const isBusy =
+    bulkStatusMutation.isPending ||
+    sheetsExportMutation.isPending ||
+    bulkDeleteMutation.isPending;
 
   if (selectedIds.length === 0) {
     return null;
@@ -196,6 +233,21 @@ export function BulkActionBar({
 
         <Button
           type="button"
+          variant="destructive"
+          size="sm"
+          onClick={() => setConfirmDeleteOpen(true)}
+          disabled={isBusy}
+        >
+          {bulkDeleteMutation.isPending ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Trash2 className="h-3.5 w-3.5" />
+          )}
+          Delete Selected
+        </Button>
+
+        <Button
+          type="button"
           variant="ghost"
           size="icon"
           aria-label="Clear selection"
@@ -205,6 +257,16 @@ export function BulkActionBar({
           <X className="h-4 w-4" />
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Delete selected leads?"
+        description={`This will permanently delete ${selectedIds.length} selected lead${selectedIds.length === 1 ? '' : 's'} from your account. This action cannot be undone.`}
+        confirmLabel="Delete Selected"
+        isLoading={bulkDeleteMutation.isPending}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => bulkDeleteMutation.mutate({ leadIds: selectedIds })}
+      />
     </div>
   );
 }

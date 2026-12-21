@@ -6,9 +6,17 @@ import {
   type UpdateLeadStatusInput,
 } from '@dokanmela/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, Loader2, MapPin, Tag } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Loader2,
+  MapPin,
+  Tag,
+  Trash2,
+} from 'lucide-react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { ActivityTimeline } from '@/components/leads/activity-timeline';
 import { AiQualificationCard } from '@/components/leads/ai-qualification-card';
@@ -20,6 +28,7 @@ import {
 } from '@/components/leads/lead-status-badge';
 import { ScoreBreakdownCard } from '@/components/leads/score-breakdown-card';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { apiClient, isApiError } from '@/lib/api-client';
 
 interface LeadDetailResponse {
@@ -28,8 +37,10 @@ interface LeadDetailResponse {
 
 export default function LeadDetailsPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const leadId = params?.id ?? '';
   const queryClient = useQueryClient();
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const leadQuery = useQuery<LeadDetailResponse>({
     queryKey: ['lead', leadId],
@@ -57,6 +68,26 @@ export default function LeadDetailsPage() {
       toast.error(
         isApiError(error) ? error.message : 'Failed to update lead status'
       );
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () =>
+      apiClient.delete<{ deletedCount: number; leadId: string }>(
+        `/leads/${leadId}`
+      ),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['leads'] }),
+        queryClient.invalidateQueries({ queryKey: ['analytics', 'overview'] }),
+      ]);
+      queryClient.removeQueries({ queryKey: ['lead', leadId] });
+      toast.success('Lead deleted');
+      setConfirmDeleteOpen(false);
+      router.replace('/leads');
+    },
+    onError: error => {
+      toast.error(isApiError(error) ? error.message : 'Failed to delete lead');
     },
   });
 
@@ -145,15 +176,15 @@ export default function LeadDetailsPage() {
           </div>
         </div>
 
-        {/* Inline Lead Status Updater */}
-        <div className="flex items-center gap-2 self-start sm:self-center">
+        {/* Inline Lead Status Updater & Delete */}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
           {statusMutation.isPending ? (
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
           ) : null}
           <select
             aria-label="Lead status"
             value={lead.status}
-            disabled={statusMutation.isPending}
+            disabled={statusMutation.isPending || deleteMutation.isPending}
             onChange={e =>
               statusMutation.mutate({ status: e.target.value as LeadStatus })
             }
@@ -165,8 +196,29 @@ export default function LeadDetailsPage() {
               </option>
             ))}
           </select>
+
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={deleteMutation.isPending || statusMutation.isPending}
+            onClick={() => setConfirmDeleteOpen(true)}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete Lead
+          </Button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Delete lead?"
+        description={`This will permanently remove "${lead.businessName}" along with its contacts, notes, scores, and AI qualification history. This action cannot be undone.`}
+        confirmLabel="Delete Lead"
+        isLoading={deleteMutation.isPending}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => deleteMutation.mutate()}
+      />
 
       {/* Main Detail Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">

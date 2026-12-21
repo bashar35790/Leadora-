@@ -15,6 +15,7 @@ import {
   type LeadSource,
 } from '@dokanmela/db';
 import { leadQuerySchema } from '@dokanmela/shared';
+import { AppError } from '../middleware/errorHandler.js';
 import {
   buildLeadOrderBy,
   buildLeadWhere,
@@ -109,8 +110,14 @@ export async function exportLeadsCsv(
   next: NextFunction
 ): Promise<void> {
   try {
+    const userId = req.user?.id;
+    if (!userId) {
+      next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+      return;
+    }
+
     const query = csvExportQuerySchema.parse(normalizeBooleanQuery(req.query));
-    const where = buildLeadWhere(query);
+    const where = buildLeadWhere({ ...query, createdById: userId });
     const orderBy = buildLeadOrderBy(query);
 
     let cursorId: string | undefined;

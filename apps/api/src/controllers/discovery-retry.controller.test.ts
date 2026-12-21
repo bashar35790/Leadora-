@@ -40,6 +40,7 @@ vi.mock('@dokanmela/db', () => ({
   prisma: {
     $transaction: mocks.transaction,
     searchJob: {
+      findFirst: mocks.findSearchJob,
       findUnique: mocks.findSearchJob,
       update: mocks.updateSearchJob,
     },

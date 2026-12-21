@@ -31,6 +31,7 @@ export interface DiscoveryOrchestratorOptions {
 
 export interface RunDiscoveryInput {
   searchJobId: string;
+  createdById?: string | null;
   category: string;
   location: string;
   keywords?: string[];
@@ -184,6 +185,7 @@ export class DiscoveryOrchestrator {
       for (const [providerName, businesses] of byProvider.entries()) {
         const summary = await this.ingestion.ingest({
           searchJobId: input.searchJobId,
+          createdById: input.createdById ?? null,
           provider: providerName,
           businesses,
           now,

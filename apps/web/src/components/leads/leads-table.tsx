@@ -9,6 +9,7 @@ import {
   ChevronRight,
   ExternalLink,
   Phone,
+  Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -52,6 +53,9 @@ interface LeadsTableProps {
   onToggleSelectAll: () => void;
   onPageChange: (page: number) => void;
   onLimitChange: (limit: number) => void;
+  onDeleteLead?: (lead: LeadDto) => void;
+  onDeleteAllLeads?: () => void;
+  isDeletingAll?: boolean;
 }
 
 function getInitials(name: string): string {
@@ -96,6 +100,9 @@ export function LeadsTable({
   onToggleSelectAll,
   onPageChange,
   onLimitChange,
+  onDeleteLead,
+  onDeleteAllLeads,
+  isDeletingAll = false,
 }: LeadsTableProps) {
   const selectedSet = new Set(selectedIds);
   const allVisibleSelected =
@@ -123,18 +130,33 @@ export function LeadsTable({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>Rows per page</span>
-          <select
-            aria-label="Rows per page"
-            value={String(pagination.limit)}
-            onChange={e => onLimitChange(Number(e.target.value))}
-            className="h-8 rounded-lg border border-white/10 bg-[#141615] px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-          >
-            <option value="10">10</option>
-            <option value="25">25</option>
-            <option value="50">50</option>
-          </select>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          {onDeleteAllLeads ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={pagination.total === 0 || isLoading || isDeletingAll}
+              onClick={onDeleteAllLeads}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete All Leads
+            </Button>
+          ) : null}
+
+          <div className="flex items-center gap-2">
+            <span>Rows per page</span>
+            <select
+              aria-label="Rows per page"
+              value={String(pagination.limit)}
+              onChange={e => onLimitChange(Number(e.target.value))}
+              className="h-8 rounded-lg border border-white/10 bg-[#141615] px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+            >
+              <option value="10">10</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+            </select>
+          </div>
         </div>
       </CardHeader>
 
@@ -300,9 +322,23 @@ export function LeadsTable({
                       <LeadStatusBadge status={lead.status} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button asChild variant="ghost" size="sm">
-                        <Link href={`/leads/${lead.id}`}>View</Link>
-                      </Button>
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <Button asChild variant="ghost" size="sm">
+                          <Link href={`/leads/${lead.id}`}>View</Link>
+                        </Button>
+                        {onDeleteLead ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Delete ${lead.businessName}`}
+                            onClick={() => onDeleteLead(lead)}
+                            className="px-2 text-muted-foreground hover:bg-destructive/15 hover:text-[#fca5a5]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : null}
+                      </div>
                     </TableCell>
                   </TableRow>
                 );

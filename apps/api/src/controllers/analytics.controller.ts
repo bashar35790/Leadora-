@@ -11,6 +11,7 @@ import {
   CACHE_TTL,
   type CachedAnalyticsOverview,
 } from '@dokanmela/core';
+import { AppError } from '../middleware/errorHandler.js';
 
 const SCORE_BUCKETS = [
   { bucket: '0-24', min: 0, max: 24 },
@@ -21,21 +22,31 @@ const SCORE_BUCKETS = [
 
 const HIGH_POTENTIAL_SCORE = 75;
 
-async function computeAnalyticsOverview(): Promise<CachedAnalyticsOverview> {
+async function computeAnalyticsOverview(
+  userId: string
+): Promise<CachedAnalyticsOverview> {
   const [scores, noWebsiteLeads, verifiedPhones, categoryGroups] =
     await Promise.all([
-      prisma.lead.findMany({ select: { totalScore: true } }),
+      prisma.lead.findMany({
+        where: { createdById: userId },
+        select: { totalScore: true },
+      }),
       prisma.lead.count({
-        where: { websiteStatus: WebsiteStatus.NO_WEBSITE_FOUND },
+        where: {
+          createdById: userId,
+          websiteStatus: WebsiteStatus.NO_WEBSITE_FOUND,
+        },
       }),
       prisma.leadContact.count({
         where: {
           type: ContactType.PHONE,
           verificationStatus: VerificationStatus.VERIFIED,
+          lead: { createdById: userId },
         },
       }),
       prisma.lead.groupBy({
         by: ['category'],
+        where: { createdById: userId },
         _count: { _all: true },
       }),
     ]);
@@ -80,8 +91,14 @@ export async function getAnalyticsOverview(
   next: NextFunction
 ): Promise<void> {
   try {
+    const userId = req.user?.id;
+    if (!userId) {
+      next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+      return;
+    }
+
     const refresh = req.query.refresh === 'true';
-    const cacheKey = CACHE_KEYS.analyticsOverview();
+    const cacheKey = CACHE_KEYS.analyticsOverview(userId);
 
     if (!refresh) {
       const cached = await cacheService.get<CachedAnalyticsOverview>(cacheKey);
@@ -112,7 +129,7 @@ export async function getAnalyticsOverview(
       }
     }
 
-    const overview = await computeAnalyticsOverview();
+    const overview = await computeAnalyticsOverview(userId);
     await cacheService.set(cacheKey, overview, CACHE_TTL.ANALYTICS_OVERVIEW);
 
     res.status(200).json({

@@ -54,6 +54,7 @@ function makeLeadRecord(
 ): CsvExportLeadRecord {
   return {
     id: '11111111-1111-4111-8111-111111111111',
+    createdById: 'member-1',
     businessName: 'Rongdhonu Boutique',
     normalizedName: 'rongdhonu boutique',
     category: 'Clothing & Boutique',
@@ -209,7 +210,9 @@ describe('GET /api/v1/leads/export/csv', () => {
 
     expect(mocks.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { AND: [{ totalScore: { gte: 70 } }] },
+        where: {
+          AND: [{ createdById: 'member-1' }, { totalScore: { gte: 70 } }],
+        },
         take: CSV_STREAM_BATCH_SIZE,
       })
     );

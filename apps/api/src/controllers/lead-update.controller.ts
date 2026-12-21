@@ -26,11 +26,17 @@ export async function updateLeadStatus(
   next: NextFunction
 ): Promise<void> {
   try {
+    const userId = req.user?.id;
+    if (!userId) {
+      next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+      return;
+    }
+
     const { id } = leadIdParamSchema.parse(req.params);
     const input = updateLeadStatusSchema.parse(req.body);
 
-    const existing = await prisma.lead.findUnique({
-      where: { id },
+    const existing = await prisma.lead.findFirst({
+      where: { id, createdById: userId },
       select: { id: true, status: true },
     });
 
@@ -69,11 +75,17 @@ export async function bulkUpdateLeadStatus(
   next: NextFunction
 ): Promise<void> {
   try {
+    const userId = req.user?.id;
+    if (!userId) {
+      next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+      return;
+    }
+
     const input = bulkUpdateLeadStatusSchema.parse(req.body);
     const leadIds = Array.from(new Set(input.leadIds));
 
     const existingLeads = await prisma.lead.findMany({
-      where: { id: { in: leadIds } },
+      where: { id: { in: leadIds }, createdById: userId },
       select: { id: true },
     });
 
@@ -85,7 +97,7 @@ export async function bulkUpdateLeadStatus(
 
     if (existingIds.length > 0) {
       const result = await prisma.lead.updateMany({
-        where: { id: { in: existingIds } },
+        where: { id: { in: existingIds }, createdById: userId },
         data: { status: input.status },
       });
       updatedCount = result.count;

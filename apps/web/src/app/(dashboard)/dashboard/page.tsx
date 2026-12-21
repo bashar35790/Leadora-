@@ -17,6 +17,7 @@ import {
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useAuth } from '@/hooks/use-auth';
 import {
   Table,
   TableBody,
@@ -86,10 +87,11 @@ function getInitials(name: string): string {
 }
 
 export default function DashboardOverviewPage() {
+  const { user } = useAuth();
   const [refreshRequested, setRefreshRequested] = useState(false);
 
   const overviewQuery = useQuery<AnalyticsOverviewResponse>({
-    queryKey: ['analytics', 'overview', refreshRequested],
+    queryKey: ['analytics', 'overview', user?.id ?? null, refreshRequested],
     queryFn: () =>
       apiClient.get<AnalyticsOverviewResponse>('/analytics/overview', {
         query: refreshRequested ? { refresh: 'true' } : undefined,
@@ -97,7 +99,7 @@ export default function DashboardOverviewPage() {
   });
 
   const topLeadsQuery = useQuery<TopLeadsResponse>({
-    queryKey: ['leads', 'top-preview'],
+    queryKey: ['leads', 'top-preview', user?.id ?? null],
     queryFn: () =>
       apiClient.get<TopLeadsResponse>('/leads', {
         query: { limit: 5, sortBy: 'totalScore', sortOrder: 'desc' },

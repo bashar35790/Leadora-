@@ -19,10 +19,16 @@ export async function listLeadActivity(
   next: NextFunction
 ): Promise<void> {
   try {
+    const userId = req.user?.id;
+    if (!userId) {
+      next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+      return;
+    }
+
     const { id } = leadIdParamSchema.parse(req.params);
 
-    const lead = await prisma.lead.findUnique({
-      where: { id },
+    const lead = await prisma.lead.findFirst({
+      where: { id, createdById: userId },
       select: { id: true },
     });
 
