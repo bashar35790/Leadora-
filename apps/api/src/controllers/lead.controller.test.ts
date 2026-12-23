@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import { LeadStatus, Role, WebsiteStatus } from '@dokanmela/shared';
+import { authUserLookupMock } from '../test/mock-auth.js';
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
@@ -26,6 +27,9 @@ vi.mock('@dokanmela/db', async importOriginal => {
     ...actual,
     prisma: {
       $transaction: mocks.transaction,
+      user: {
+        findUnique: authUserLookupMock(),
+      },
       lead: {
         findMany: mocks.leadFindMany,
         count: mocks.leadCount,

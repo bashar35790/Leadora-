@@ -49,7 +49,7 @@ vi.mock('../services/google-auth.service.js', () => ({
 }));
 
 import { createApp } from '../server.js';
-import { AUTH_COOKIE_NAME } from '../services/auth.service.js';
+import { AUTH_COOKIE_NAME, signAuthToken } from '../services/auth.service.js';
 
 describe('Auth registration and Google OAuth endpoints', () => {
   beforeEach(() => {
@@ -126,6 +126,55 @@ describe('Auth registration and Google OAuth endpoints', () => {
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
       expect(mocks.createUser).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET /api/v1/auth/me session validation', () => {
+    function authCookieFor(id: string): string {
+      const token = signAuthToken({
+        id,
+        email: 'stale@dokanmela.local',
+        name: 'Stale User',
+        role: Role.MEMBER,
+      });
+      return `${AUTH_COOKIE_NAME}=${token}`;
+    }
+
+    it('returns the fresh database user for a valid session', async () => {
+      mocks.findUser.mockResolvedValue({
+        id: 'user-1',
+        email: 'fresh@dokanmela.local',
+        name: 'Fresh Name',
+        role: Role.ADMIN,
+      });
+
+      const res = await request(createApp())
+        .get('/api/v1/auth/me')
+        .set('Cookie', authCookieFor('user-1'));
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.user).toEqual({
+        id: 'user-1',
+        email: 'fresh@dokanmela.local',
+        name: 'Fresh Name',
+        role: Role.ADMIN,
+      });
+    });
+
+    it('rejects a JWT whose user no longer exists and clears the cookie', async () => {
+      mocks.findUser.mockResolvedValue(null);
+
+      const res = await request(createApp())
+        .get('/api/v1/auth/me')
+        .set('Cookie', authCookieFor('deleted-user-id'));
+
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('UNAUTHORIZED');
+      const setCookies = res.headers['set-cookie'];
+      expect(
+        Array.isArray(setCookies) &&
+          setCookies.some((c: string) => c.startsWith(`${AUTH_COOKIE_NAME}=;`))
+      ).toBe(true);
     });
   });
 

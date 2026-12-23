@@ -2,12 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { Role } from '@dokanmela/shared';
+import { authUserLookupMock } from '../test/mock-auth.js';
 
 vi.mock('@dokanmela/db', () => ({
   prisma: {
     user: {
       findMany: vi.fn(),
-      findUnique: vi.fn(),
+      findUnique: authUserLookupMock(),
       create: vi.fn(),
     },
   },

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
+import { authUserLookupMock } from '../test/mock-auth.js';
 import {
   ContactType,
   LeadStatus,
@@ -18,6 +19,9 @@ vi.mock('@dokanmela/db', async importOriginal => {
   return {
     ...actual,
     prisma: {
+      user: {
+        findUnique: authUserLookupMock(),
+      },
       lead: {
         findMany: mocks.findMany,
       },

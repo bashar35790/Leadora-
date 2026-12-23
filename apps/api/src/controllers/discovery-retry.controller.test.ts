@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import { Role } from '@dokanmela/shared';
+import { authUserLookupMock } from '../test/mock-auth.js';
 
 const mocks = vi.hoisted(() => ({
   enqueueDiscoveryJob: vi.fn(),
@@ -39,6 +40,9 @@ vi.mock('@dokanmela/db', () => ({
   },
   prisma: {
     $transaction: mocks.transaction,
+    user: {
+      findUnique: authUserLookupMock(),
+    },
     searchJob: {
       findFirst: mocks.findSearchJob,
       findUnique: mocks.findSearchJob,
