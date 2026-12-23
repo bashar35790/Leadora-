@@ -8,12 +8,13 @@ Internal B2B lead discovery, website verification, contact extraction, AI qualif
 
 ```mermaid
 flowchart TD
-  Web["Next.js 15 Dashboard (apps/web)"] -->|"REST API + Cookie Auth"| Api["Express API Server (apps/api)"]
-  Api -->|"Prisma ORM"| Postgres[("PostgreSQL 16 (packages/db)")]
-  Api -->|"BullMQ Queues + Rate Limit + Cache"| Redis[("Redis 7")]
-  Worker["BullMQ Worker Daemon (apps/worker)"] -->|"Consume Jobs"| Redis
+  Web["Next.js 15 Dashboard (apps/web)"] -->|"REST API + Cookie Auth"| Api["FastAPI REST Server (apps/api)"]
+  Api -->|"SQLAlchemy 2.0 ORM"| Postgres[("PostgreSQL 16 (packages/leadgen)")]
+  Api -->|"Redis Queues + Rate Limit + Cache"| Redis[("Redis 7")]
+  Worker["Async Python Worker (apps/worker)"] -->|"Consume Jobs"| Redis
   Worker -->|"Read/Write Leads, Runs, Scores"| Postgres
-  Worker -->|"Core Engines (packages/core)"| Core["Discovery, Verification, AI, Scoring, Export"]
+  Worker -->|"Core Engines (packages/leadgen)"| Core["Discovery, Verification, AI, Scoring, Export"]
+  Core -->|"DuckDB Parquet"| Overture["Overture Maps (S3)"]
   Core -->|"ODbL Overpass"| OSM["OpenStreetMap Overpass"]
   Core -->|"Verify Mode"| Places["Google Places API (New)"]
   Core -->|"Transient Search"| Brave["Brave Search API"]
@@ -21,21 +22,20 @@ flowchart TD
   Core -->|"Service Account v4"| Sheets["Google Sheets API"]
 ```
 
-For detailed package boundaries, queue lifecycles, caching keys, and data models, see [Architecture & Operations Guide](docs/architecture.md).
+For detailed architecture and the Python conversion plan, see [updated-plan.md](updated-plan.md) and [Architecture & Operations Guide](docs/architecture.md).
 
 ---
 
 ## Monorepo Layout
 
-| Workspace         | Package             | Purpose                                                                                                                                                                                                                                        |
-| ----------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`        | `@dokanmela/web`    | Next.js 15 App Router dashboard, auth flows (credentials + Google OAuth), discovery launcher, leads table, bulk export UI, and settings                                                                                                        |
-| `apps/api`        | `@dokanmela/api`    | Express REST API (`/api/v1`), HS256 JWT cookie + CSRF protection, Redis rate limiting, audit logger, streaming CSV & queued Sheets export                                                                                                      |
-| `apps/worker`     | `@dokanmela/worker` | BullMQ daemon processing `discovery-queue`, `verification-queue`, `qualification-queue`, `export-queue`, and optional `browser-inspect-queue`                                                                                                  |
-| `packages/core`   | `@dokanmela/core`   | Domain services: `DiscoveryOrchestrator`, `DedupService`, `WebsiteCheckerService`, `ContactExtractorService`, `AiLeadQualificationService`, `AiProviderChain`, `ScoringService`, `CacheService`, `SheetsExportService`, `ExportHistoryService` |
-| `packages/db`     | `@dokanmela/db`     | Prisma 6 schema (15 models), generated client, and production-guarded seed script                                                                                                                                                              |
-| `packages/shared` | `@dokanmela/shared` | Shared Zod validation schemas, enums, DTOs, BD phone normalizer, Unicode NFC Bangla string normalizer                                                                                                                                          |
-| `packages/config` | `@dokanmela/config` | Shared ESLint/TypeScript/Prettier workspace configs                                                                                                                                                                                            |
+| Workspace          | Package             | Purpose                                                                                                                                                                  |
+| ------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web`         | `@dokanmela/web`    | Next.js 15 App Router dashboard, auth flows (credentials + Google OAuth), discovery launcher, leads table, bulk export UI, and settings                                  |
+| `apps/api`         | `dokan-api`         | Python FastAPI REST API (`/api/v1`), HS256 JWT cookie + CSRF protection, Redis rate limiting, audit logger, streaming CSV & queued Sheets export                         |
+| `apps/worker`      | `dokan-worker`      | Async Python Redis worker daemon processing `queue:discovery`, `queue:verification`, `queue:qualification`, and `queue:export`                                           |
+| `packages/leadgen` | `dokan-leadgen`     | Shared Python domain engine following `lead-generation`: SQLAlchemy 2.0 (15 models), Overture Maps (DuckDB), OSM Overpass, Places Verify, Brave, AI Chain, Scoring, CLI |
+| `packages/shared`  | `@dokanmela/shared` | Shared TypeScript Zod validation schemas, enums, and DTOs for `apps/web`                                                                                                 |
+| `packages/config`  | `@dokanmela/config` | Shared ESLint/Prettier workspace configs                                                                                                                                 |
 
 ---
 
@@ -79,13 +79,17 @@ Source folders for `api`, `worker`, and `web` are bind-mounted from the host, so
 
 #### Prerequisites
 
-- **Node.js** `>= 22.0.0` (see [.nvmrc](.nvmrc))
-- **pnpm** `10.34.6` (`corepack enable`)
-- **PostgreSQL 16** and **Redis 7** (via Docker Compose or managed Neon / Upstash instances)
+- **Python** `>= 3.11` (backend API, worker, and `leadgen` CLI)
+- **Node.js** `>= 22.0.0` (Next.js frontend) & **pnpm** `10.34.6` (`corepack enable`)
+- **PostgreSQL 16** and **Redis 7** (via Docker Compose or managed instances)
 
-#### 1. Install Dependencies & Configure Environment
+#### 1. Install Python Backend & Frontend Dependencies
 
 ```bash
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1  (Linux/macOS: source .venv/bin/activate)
+pip install -e "./packages/leadgen[dev]" -e "./apps/api[dev]" -e "./apps/worker[dev]"
+
 pnpm install
 cp .env.example .env
 ```
@@ -98,25 +102,37 @@ Review [.env.example](.env.example) and set `DATABASE_URL`, `REDIS_URL`, `JWT_SE
 docker compose up -d postgres redis
 ```
 
-#### 3. Push Database Schema & Seed Initial Data
+#### 3. Initialize Database Schema & Seed Initial Data
 
 ```bash
-pnpm --filter @dokanmela/db build
-pnpm --filter @dokanmela/db db:push
-pnpm --filter @dokanmela/db db:seed
+leadgen init-db
+leadgen seed
 ```
 
-> **Production Seed Guard:** In `NODE_ENV=production`, `packages/db/prisma/seed.ts` aborts immediately if `SEED_ADMIN_PASSWORD` is still `change-me-in-production`.
+> **Production Seed Guard:** In `NODE_ENV=production`, `leadgen seed` aborts immediately if `SEED_ADMIN_PASSWORD` is still `change-me-in-production`.
 
 #### 4. Start All Applications
 
 ```bash
-pnpm dev
+# Terminal 1 — Python FastAPI server (port 5000)
+uvicorn dokan_api.main:app --host 0.0.0.0 --port 5000 --reload
+
+# Terminal 2 — Python Async Worker
+python -m dokan_worker.main
+
+# Terminal 3 — Next.js Frontend (port 3000)
+pnpm --filter @dokanmela/shared build && pnpm --filter @dokanmela/web dev
 ```
 
-- Web UI: `http://localhost:3000`
-- Express API: `http://localhost:5000` (`GET /health`, `GET /api/v1`)
-- Worker daemon: consumes BullMQ queues from `REDIS_URL`
+#### 5. CLI & Tests
+
+```bash
+leadgen discover-overture --dry-run
+leadgen stats
+leadgen export -o data/leads.csv
+
+pytest packages/leadgen/tests apps/api/tests apps/worker/tests
+```
 
 ---
 

@@ -1,0 +1,52 @@
+# DokanMela Lead Finder — Optional Pipeline Scope & Budget Configuration
+# Ported from lead-generation/config.example.yaml for Overture Maps + Places CLI/worker runs.
+
+scope:
+  city: Dhaka
+  region_code: BD
+  language: en
+  max_pages_per_query: 3
+  refresh_days: 30
+  category_groups:
+    cloth:
+      - clothing store
+      - women's clothing store
+      - boutique
+      - saree shop
+    beauty:
+      - cosmetics store
+      - beauty supply store
+    perfume:
+      - perfume store
+    electronics:
+      - electronics store
+      - mobile phone shop
+    shoes:
+      - shoe store
+      - footwear store
+    homemade-cake:
+      - bakery
+      - cake shop
+    groceries:
+      - grocery store
+  areas:
+    - Dhanmondi
+    - Mirpur 1
+    - Mirpur 10
+    - Uttara
+    - Gulshan
+    - Banani
+    - Mohammadpur
+    - Lalbagh
+    - Bashundhara R/A
+
+budget:
+  max_requests_per_run: 100
+  free_requests_per_month: 0
+  monthly_budget_usd: 0.0
+  est_cost_per_request_usd: 0.035
+
+overture:
+  release: latest
+  # Greater Dhaka bounding box: (min_lon, min_lat, max_lon, max_lat)
+  bbox: [90.20, 23.62, 90.55, 23.96]

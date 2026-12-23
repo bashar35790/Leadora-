@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dokan-leadgen"
+version = "0.2.0"
+description = "Core Python lead-generation, verification, AI qualification, and export pipeline for DokanMela Lead Finder"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.6",
+  "httpx>=0.27",
+  "typer>=0.12",
+  "phonenumbers>=8.13",
+  "pyyaml>=6.0",
+  "duckdb>=1.1",
+  "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.2",
+  "redis>=5.0",
+  "bcrypt>=4.1",
+  "PyJWT>=2.8",
+  "cryptography>=42.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24"]
+
+[project.scripts]
+leadgen = "leadgen.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
