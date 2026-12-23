@@ -17,7 +17,7 @@ def test_osm_area_scoping_and_mapping():
 
     ql = build_overpass_area_query("Dhanmondi", ["clothes", "boutique"])
     assert 'area["name"="Dhanmondi"]' in ql
-    assert '"clothes|boutique"' in ql
+    assert '"^(clothes|boutique)$"' in ql
 
     elem = {
         "type": "node",

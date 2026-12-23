@@ -51,8 +51,17 @@ def resolve_release(release: str, client: httpx.Client | None = None) -> str:
 
 def _tokens(text: str) -> set[str]:
     text = text.lower().replace("&", " and ")
+    text = re.sub(r"['\u2019]s\b", "", text)
     text = re.sub(r"[^a-z0-9]+", " ", text)
-    return {_SYNONYMS.get(t, t) for t in text.split() if t}
+    tokens: set[str] = set()
+    for token in text.split():
+        if not token:
+            continue
+        token = _SYNONYMS.get(token, token)
+        if len(token) > 3 and token.endswith("s") and not token.endswith("ss"):
+            token = token[:-1]
+        tokens.add(token)
+    return tokens
 
 
 def match_category(

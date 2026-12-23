@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -14,13 +14,14 @@ from ..audit import record_audit_log
 from ..deps import CurrentUser, get_db, require_admin
 from ..errors import AppError
 from ..serializers import serialize_user
+from ..validation import EmailAddress
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
 
 class CreateUserRequest(BaseModel):
     name: str = Field(min_length=2, max_length=100)
-    email: EmailStr
+    email: EmailAddress
     password: str = Field(min_length=8, max_length=100)
     role: Role = Role.MEMBER
 

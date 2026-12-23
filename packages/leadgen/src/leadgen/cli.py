@@ -6,11 +6,11 @@ from pathlib import Path
 import typer
 from sqlalchemy import func, select
 
-from ..adapters.overture import iter_places, resolve_release, row_to_business
-from ..config import PipelineConfig, get_settings, load_pipeline_config
-from ..db import Lead, SearchJob, create_db_engine, create_session_factory, init_db, seed_db
-from ..stages.discover import DiscoveryIngestionService
-from ..stages.export import serialize_csv_header, serialize_csv_rows
+from .adapters.overture import iter_places, resolve_release, row_to_business
+from .config import PipelineConfig, get_settings, load_pipeline_config
+from .db import Lead, SearchJob, create_db_engine, create_session_factory, init_db, seed_db
+from .stages.discover import DiscoveryIngestionService
+from .stages.export import serialize_csv_header, serialize_csv_rows
 
 app = typer.Typer(help="DokanMela Lead Finder CLI", no_args_is_help=True)
 
@@ -68,13 +68,14 @@ def discover_overture_cmd(
             if limit and len(matched) >= limit:
                 break
 
+    settings = get_settings()
     with factory() as session:
         job = SearchJob(
             category="Overture Maps",
             location=cfg.scope.city,
             keywords=[],
             leadLimit=limit,
-            createdById=seed_db(session)["admin_id"],
+            createdById=seed_db(session, settings)["admin_id"],
         )
         session.add(job)
         session.flush()

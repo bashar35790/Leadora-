@@ -166,13 +166,17 @@ class LoginRateLimiter:
         self.window_seconds = window_seconds
         self._memory: dict[str, list[float]] = defaultdict(list)
         self._redis: Redis | None = None
+        self._redis_url: str | None = None
         self._redis_checked = False
 
-    def _get_redis(self) -> Redis | None:
-        if self._redis_checked:
+    def _get_redis(self, settings: EnvSettings | None = None) -> Redis | None:
+        cfg = settings or get_settings()
+        url = cfg.redis_url
+        if self._redis_checked and self._redis_url == url:
             return self._redis
         self._redis_checked = True
-        url = get_settings().redis_url
+        self._redis_url = url
+        self._redis = None
         if not url:
             return None
         try:
@@ -190,9 +194,9 @@ class LoginRateLimiter:
             return fwd.split(",")[0].strip()
         return request.client.host if request.client else "unknown"
 
-    def check_allowed(self, request: Request) -> None:
+    def check_allowed(self, request: Request, settings: EnvSettings | None = None) -> None:
         ip = self._client_ip(request)
-        r = self._get_redis()
+        r = self._get_redis(settings)
         if r is not None:
             try:
                 raw = r.get(f"ratelimit:login:{ip}")
@@ -218,9 +222,9 @@ class LoginRateLimiter:
                 "RATE_LIMIT_EXCEEDED",
             )
 
-    def record_failure(self, request: Request) -> None:
+    def record_failure(self, request: Request, settings: EnvSettings | None = None) -> None:
         ip = self._client_ip(request)
-        r = self._get_redis()
+        r = self._get_redis(settings)
         if r is not None:
             try:
                 key = f"ratelimit:login:{ip}"
@@ -236,10 +240,10 @@ class LoginRateLimiter:
         recent.append(now)
         self._memory[ip] = recent
 
-    def reset(self, request: Request) -> None:
+    def reset(self, request: Request, settings: EnvSettings | None = None) -> None:
         ip = self._client_ip(request)
         self._memory.pop(ip, None)
-        r = self._get_redis()
+        r = self._get_redis(settings)
         if r is not None:
             try:
                 r.delete(f"ratelimit:login:{ip}")

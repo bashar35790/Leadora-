@@ -126,6 +126,8 @@ services:
       ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5000}"
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       WATCHPACK_POLLING: "true"
+      CI: "true"
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     volumes:
       - .:/app
     ports:
