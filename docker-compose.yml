@@ -1,5 +1,14 @@
 name: dokanmela-lead-finder
 
+x-dev-app: &dev-app
+  build:
+    context: .
+    dockerfile: Dockerfile.dev
+    target: dev
+  restart: unless-stopped
+  env_file:
+    - .env
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -32,6 +41,102 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  # One-shot job: pushes the Prisma schema to the local Postgres container and
+  # seeds the admin user + demo data. Safe to re-run (seed uses upserts).
+  db-setup:
+    <<: *dev-app
+    container_name: dokanmela-db-setup
+    restart: "no"
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-dokanmela}?schema=public
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - ./packages/db/prisma:/app/packages/db/prisma
+      - ./packages/db/src:/app/packages/db/src
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: sh -c "pnpm --filter @dokanmela/db db:push && pnpm --filter @dokanmela/db db:seed"
+
+  api:
+    <<: *dev-app
+    container_name: dokanmela-api
+    environment:
+      NODE_ENV: development
+      API_PORT: 5000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-dokanmela}?schema=public
+      REDIS_URL: redis://redis:6379
+      ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5000}"
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./apps/api/src:/app/apps/api/src
+    ports:
+      - "${API_PORT:-5000}:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-setup:
+        condition: service_completed_successfully
+    command: pnpm --filter @dokanmela/api dev
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:5000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  worker:
+    <<: *dev-app
+    container_name: dokanmela-worker
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-dokanmela}?schema=public
+      REDIS_URL: redis://redis:6379
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./apps/worker/src:/app/apps/worker/src
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-setup:
+        condition: service_completed_successfully
+    command: pnpm --filter @dokanmela/worker dev
+
+  web:
+    <<: *dev-app
+    container_name: dokanmela-web
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      API_PORT: 5000
+      INTERNAL_API_URL: http://api:5000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5000}
+      ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5000}"
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ./apps/web/src:/app/apps/web/src
+      - ./apps/web/next.config.ts:/app/apps/web/next.config.ts
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    command: pnpm --filter @dokanmela/web dev
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
 
 volumes:
   postgres_data:

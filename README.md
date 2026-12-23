@@ -41,13 +41,49 @@ For detailed package boundaries, queue lifecycles, caching keys, and data models
 
 ## Quickstart (Local Development)
 
-### Prerequisites
+### Option A — Everything in Docker (recommended for local development)
+
+Run PostgreSQL, Redis, database setup (schema push + seed), the API, the worker, and the Next.js web app inside Docker. No host PostgreSQL/Redis, Neon, or Upstash connection is needed for local development.
+
+**Prerequisites:** Docker Desktop (or Docker Engine + Compose v2).
+
+1. Review `.env` (copy from `.env.example` if missing) and set `JWT_SECRET`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, and any provider keys. Keep `USE_MOCK_PROVIDERS=true` for offline development.
+2. Build and start the full stack:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+   Compose automatically overrides `DATABASE_URL` and `REDIS_URL` to point at the in-network `postgres` and `redis` containers, and the one-shot `db-setup` service pushes the Prisma schema and seeds the database.
+
+3. Open the app:
+   - Web UI: `http://localhost:3000`
+   - Express API: `http://localhost:5000` (`GET /health`, `GET /api/v1`)
+   - PostgreSQL: `localhost:5432`
+   - Redis: `localhost:6379`
+
+Useful commands:
+
+```bash
+docker compose logs -f              # follow all logs
+docker compose logs -f api worker   # follow selected services
+docker compose ps                   # check service status/health
+docker compose down                 # stop the stack (keeps data volumes)
+docker compose down -v              # stop and reset Postgres/Redis data
+docker compose up -d --build        # rebuild after dependency or package changes
+```
+
+Source folders for `api`, `worker`, and `web` are bind-mounted from the host, so code edits trigger hot reload automatically. After changing dependencies, the Prisma schema, or workspace packages (`packages/*`), rebuild with `docker compose up -d --build`.
+
+### Option B — Host Apps with Containerized PostgreSQL & Redis
+
+#### Prerequisites
 
 - **Node.js** `>= 22.0.0` (see [.nvmrc](.nvmrc))
 - **pnpm** `10.34.6` (`corepack enable`)
 - **PostgreSQL 16** and **Redis 7** (via Docker Compose or managed Neon / Upstash instances)
 
-### 1. Install Dependencies & Configure Environment
+#### 1. Install Dependencies & Configure Environment
 
 ```bash
 pnpm install
@@ -56,13 +92,13 @@ cp .env.example .env
 
 Review [.env.example](.env.example) and set `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` (at least 32 chars), and any provider API keys in `.env`. Keep `USE_MOCK_PROVIDERS=true` for offline/sandbox development without billing external APIs.
 
-### 2. Start PostgreSQL & Redis (Optional Local Containers)
+#### 2. Start PostgreSQL & Redis (Optional Local Containers)
 
 ```bash
-docker compose up -d
+docker compose up -d postgres redis
 ```
 
-### 3. Push Database Schema & Seed Initial Data
+#### 3. Push Database Schema & Seed Initial Data
 
 ```bash
 pnpm --filter @dokanmela/db build
@@ -72,7 +108,7 @@ pnpm --filter @dokanmela/db db:seed
 
 > **Production Seed Guard:** In `NODE_ENV=production`, `packages/db/prisma/seed.ts` aborts immediately if `SEED_ADMIN_PASSWORD` is still `change-me-in-production`.
 
-### 4. Start All Applications
+#### 4. Start All Applications
 
 ```bash
 pnpm dev
